@@ -1,0 +1,37 @@
+{
+  "summary": "Iteration 2: tested nearest-cabinets API, the 'my location' (locate-me) button with the nearest-cabinets card, geolocation-denied handling, offline tile saving and the service worker, the offline banner and cached tiles while offline, plus regression of login, search, cabinet select, popups and admin tabs. Backend: 10/10 pytest passed. Frontend: everything requested works. One significant offline gap: reloading or opening the app with no internet sends the user to the login page, and cabinet data is not cached for offline use.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/cabinets/nearest", "issue": "Returns [] for points more than about 1.2 degrees from any cabinet (e.g. lat=0,lng=0), because the box search stops growing at d>=1.0. The UI handles this with nearest-empty, so it is acceptable, but it differs from 'always return nearest N'."},
+      {"endpoint": "GET /api/cabinets/nearest", "issue": "The final search box is the found box times 1.5, measured in degrees on both axes, but distances are in meters. At latitude 33, 1 degree of longitude is only about 0.84 of a degree of latitude, so the box is about 4% too small on the longitude side. In rare edge cases a slightly nearer cabinet could be missed. Low impact."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "NearestCard at 390px mobile width", "issue": "The NavButtons row is wider than the li. The Google Maps button (starts at x=63) is clipped on the left by the ul's overflow-y-auto (which also clips horizontally), so the text 'الذهاب عبر Google Maps' is cut off. Fix: allow the buttons to shrink and wrap, e.g. min-w-0 or text-[11px] or shorter labels in compact mode.", "selector": "[data-testid=nearest-FBG1900-gmaps-btn]", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Offline use in the field (reload or open the app with no internet)", "issue": "After set_offline(True) and a reload, the app shows the login page. AuthContext.check() treats any error from /auth/me, including a network error, as status 'out'. Login also cannot work offline, and /api/cabinets/{id}/full is never cached because sw.js skips /api. Tiles are cached, but the user cannot reach the map. It only works if the tab was already open before losing internet.", "affected_selectors": ["[data-testid=login-page]", "[data-testid=map-page]"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_nearest.py", "/app/test_reports/pytest/pytest_results_iter2.xml"],
+  "action_items": [
+    "AuthContext: on a network error (no err.response, or navigator.onLine false), keep the last known 'in' state (for example a localStorage flag) instead of logging the user out, so the app opens offline.",
+    "Optionally cache GET /api/cabinets/{id}/full (and the nearest/search results) in the service worker using network-first, or in localStorage/IndexedDB, so selected cabinets and their elements still show offline.",
+    "Fix the clipped Google Maps button in NearestCard on mobile (390px).",
+    "Optional: OfflineSaveButton saves tiles only for the current basemap and zoom levels 12/13 to 18. Consider saving satellite tiles too, or telling the user which basemap was saved."
+  ],
+  "critical_code_review_comments": [
+    "offline.js tileUrls has a 800-URL cap applied from low zoom to high zoom, so for large cabinet spreads level 18 (and parts of 17) are cut off silently. Measured: 189 tiles for FBG1900, within the cap.",
+    "sw.js tileFirst never refreshes cached tiles (no expiry). Acceptable for an offline use case, but cached tiles will stay stale.",
+    "LocateButton: if the nearest API fails, it calls onPosition(pos, []) and shows an error toast, which is fine. The NearestCard then shows 'no nearby cabinets', which is misleading when the real cause is being offline."
+  ],
+  "updated_files": ["/app/backend/tests/test_nearest.py"],
+  "success_rate": {"backend": "100%", "frontend": "92%"},
+  "seed_data_creation": "None. No data was created.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Verified working: nearest is auth-protected (401). At 33.333,44.44 the results are FBG1900 1718m, FBG1901 2961m, FBG1902 3718m. The far point 33.55,44.25 returns 3 results. limit=1 and limit=5 work; limit 0 or 11 and an invalid or missing lat return 422. UI: the locate button shows the blue dot, the card lists 3 cabinets with distances and correct Waze/Google Maps links, the select button sets ?cab=KEY, shows the elements list and closes the card, and the close button works. Geolocation denied shows the Arabic toast 'تم رفض صلاحية الموقع...' with no crash. sw.js is registered and caches browsed tiles (48). Offline save goes 0%..100% and shows a success toast; the cache then holds 225 tiles (z12-18). When offline, the banner shows, toggling the basemap twice still renders 6/6 tiles, and zooming in still loads cached tiles. Offline reload goes to the login page (the bug above). Regression: PIN login, search with Enter, marker popup, and all 7 admin tabs (testids admin-tab-<id>) work. Run only test_nearest.py; the older test file may contain destructive or lockout tests."
+}

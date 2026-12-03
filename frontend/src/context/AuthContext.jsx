@@ -2,6 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { api } from "@/lib/api";
 
 const AuthCtx = createContext(null);
+const FLAG = "fiber_authed";
+
+async function clearOfflineData() {
+  localStorage.removeItem(FLAG);
+  if ("caches" in window) await caches.delete("fiber-data-v1");
+}
 
 export function AuthProvider({ children }) {
   const [status, setStatus] = useState("loading");
@@ -9,8 +15,14 @@ export function AuthProvider({ children }) {
   const check = useCallback(async () => {
     try {
       await api.get("/auth/me");
+      localStorage.setItem(FLAG, "1");
       setStatus("in");
-    } catch {
+    } catch (e) {
+      if (!e.response && localStorage.getItem(FLAG)) {
+        setStatus("in");
+        return;
+      }
+      await clearOfflineData();
       setStatus("out");
     }
   }, []);
@@ -35,11 +47,13 @@ export function AuthProvider({ children }) {
 
   const login = async (pin) => {
     await api.post("/auth/login", { pin });
+    localStorage.setItem(FLAG, "1");
     setStatus("in");
   };
 
   const logout = async () => {
     await api.post("/auth/logout").catch(() => {});
+    await clearOfflineData();
     setStatus("out");
   };
 

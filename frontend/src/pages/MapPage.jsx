@@ -93,7 +93,7 @@ export default function MapPage() {
           <div className="absolute top-3 inset-x-3 z-[1000] space-y-2 max-w-2xl">
             {!online && (
               <div className="rounded-xl bg-amber-100 text-amber-900 text-sm font-semibold px-3 py-2 flex items-center gap-2 shadow" data-testid="offline-banner">
-                <WifiOff className="w-4 h-4" /> بدون انترنت - تظهر الخرائط المحفوظة فقط
+                <WifiOff className="w-4 h-4" /> بدون انترنت - تظهر الخرائط والكابينات المحفوظة فقط
               </div>
             )}
             <SearchBox initial={cab} onSelect={selectCab} />
@@ -111,7 +111,7 @@ export default function MapPage() {
               {savePoints && <OfflineSaveButton points={savePoints} template={TILES[basemap].url} />}
             </div>
             {nearest && (
-              <div className="pointer-events-auto"><NearestCard items={nearest} onSelect={selectCab} onClose={() => setNearest(null)} /></div>
+              <div className="pointer-events-auto -ms-0 -me-11"><NearestCard items={nearest} onSelect={selectCab} onClose={() => setNearest(null)} /></div>
             )}
             {!data && !loading && !nearest && (
               <div className="pointer-events-auto glass rounded-2xl border border-slate-200 shadow-lg p-4 flex items-center gap-3 rise-in" data-testid="map-empty-hint">

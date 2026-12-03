@@ -16,6 +16,11 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 - Seeded 5 cabinets FBG1900-1904 with 15 poles, 20 FATs, 10 handholes
 - Tested: iteration_1 (backend 38/38, frontend flows pass); fixed XFF spoofing, flaky logout after PIN change, controls overflow, popup padding, stats refresh, log formatting
 
+## Implemented (2026-12-03, iteration 2)
+- "موقعي" button: geolocation blue dot + accuracy circle, GET /api/cabinets/nearest (bbox on lat/lng index + haversine), card with 3 nearest cabinets, distance, select + Waze/Google Maps
+- Offline: service worker caches map tiles (OSM/Esri, max 6000) as browsed, "حفظ المنطقة" pre-downloads tiles z13-18 around the selected cabinet (max 800), caches app shell and viewed cabinet data (/api/cabinets/{id}/full); app opens offline if previously logged in; offline banner; data cache cleared on logout or 401
+- Tested iteration_2 (backend 100%), fixed card button clipping, offline reload to login, nearest search box
+
 ## Backlog
 - P1: verify proxy hop count (TRUSTED_PROXY_HOPS) on production domain
 - P1: upload size guard for very large files; .xls (old Excel) support

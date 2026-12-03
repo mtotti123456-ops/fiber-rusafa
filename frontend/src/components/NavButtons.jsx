@@ -21,7 +21,7 @@ export const gmapsUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&de
 
 export function NavButtons({ lat, lng, testid = "nav", compact = false }) {
   const base = `flex-1 inline-flex items-center justify-center gap-1.5 rounded-full font-semibold transition-[transform,filter] duration-150 active:scale-95 hover:brightness-95 ${
-    compact ? "h-10 px-2 text-[11.5px] sm:text-xs" : "h-12 px-3 text-[13px] sm:text-sm"
+    compact ? "h-10 px-1.5 gap-1 text-[11px] sm:text-xs" : "h-12 px-3 text-[13px] sm:text-sm"
   } whitespace-nowrap`;
   return (
     <div className="flex gap-2 w-full" onClick={(e) => e.stopPropagation()}>

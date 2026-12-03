@@ -394,12 +394,13 @@ async def nearest_cabinets(lat: float, lng: float, limit: int = Query(3, ge=1, l
     fields = {"_id": 0, "cab_id": 1, "name": 1, "lat": 1, "lng": 1, "key": 1}
 
     async def in_box(d):
-        box = {"lat": {"$gte": lat - d, "$lte": lat + d}, "lng": {"$gte": lng - d, "$lte": lng + d}}
+        dl = d / max(math.cos(math.radians(lat)), 0.1)
+        box = {"lat": {"$gte": lat - d, "$lte": lat + d}, "lng": {"$gte": lng - dl, "$lte": lng + dl}}
         return await db.cabinets.find(box, fields).to_list(20000)
 
     d = 0.005
     found = await in_box(d)
-    while len(found) < limit and d < 1.0:
+    while len(found) < limit and d < 200:
         d *= 3
         found = await in_box(d)
     found = await in_box(d * 1.5)

@@ -1,6 +1,7 @@
 const SHELL_CACHE = "fiber-shell-v2";
 const TILE_CACHE = "fiber-tiles-v1";
-const KEEP = [SHELL_CACHE, TILE_CACHE];
+const DATA_CACHE = "fiber-data-v1";
+const KEEP = [SHELL_CACHE, TILE_CACHE, DATA_CACHE];
 const MAX_TILES = 6000;
 const TILE_HOSTS = ["tile.openstreetmap.org", "server.arcgisonline.com"];
 const SHELL = ["/", "/manifest.json", "/icon-192.png", "/icon-512.png"];
@@ -37,8 +38,8 @@ async function tileFirst(request) {
   }
 }
 
-async function networkFirst(request, key) {
-  const cache = await caches.open(SHELL_CACHE);
+async function networkFirst(request, key, cacheName = SHELL_CACHE) {
+  const cache = await caches.open(cacheName);
   try {
     const res = await fetch(request);
     if (res.ok) cache.put(key || request, res.clone());
@@ -56,7 +57,12 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(tileFirst(req));
     return;
   }
-  if (url.origin !== self.location.origin || url.pathname.startsWith("/api")) return;
+  if (url.origin !== self.location.origin) return;
+  if (/^\/api\/cabinets\/[^/]+\/full$/.test(url.pathname)) {
+    e.respondWith(networkFirst(req, undefined, DATA_CACHE));
+    return;
+  }
+  if (url.pathname.startsWith("/api")) return;
   if (req.mode === "navigate") e.respondWith(networkFirst(req, "/"));
   else if (url.pathname.startsWith("/static/") || SHELL.includes(url.pathname)) e.respondWith(networkFirst(req));
 });
