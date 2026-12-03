@@ -1,0 +1,35 @@
+{
+  "summary": "Tested ZIP-with-GeoPackage upload (backend + UI) and ran a quick map regression. Backend: 9/9 new zip tests pass: single-gpkg zip with 2 ignored files, two-gpkg list, no-gpkg message, corrupt zip, __MACOSX/._ entries ignored, direct .gpkg upload, .csv rejected 400, visitor 401, and a real CRS-less gpkg where UTM 38N is assumed and points land at ~33.345,44.40. A 100MB zip through ingress uploaded in 6.1s and extracted in under 1s. Full suite: 85/86 pass; the 1 failure is test-order data pollution (test_gpkg_import auto_created==0 because the zip test had already created FBG7001), not an app bug. UI: accept='.gpkg,.zip'. FBG7001 zip goes straight to the layers list -> import -> report shows cabinets 2, unknown 2, dup 2, invalid coords 1, FBG7001 row. TEST_two.zip shows 'وجدنا 2 ملف gpkg داخل الـ ZIP، اختر واحد' with both choice buttons; choosing NoCRS imports FBG7005. TEST_none.zip shows the exact message in both job-error and the toast. A true CRS-less layer shows 'بدون CRS ← UTM 38N'. Regression: search FBG1900 + clear, Waze/Google links (ll=33.346,44.43), and the ruler (two taps -> 6.767 km, close) all work.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/gpkg/upload (zip)", "issue": "No check on total uncompressed gpkg size (zip-bomb risk). gpkg_layers_of also reads the whole extracted gpkg into memory (stream.read()); a gpkg of several hundred MB will spike RAM."},
+      {"endpoint": "run_unzip", "issue": "gpkg files the user did not choose stay in GridFS until the 2h cleanup_uploads. Acceptable, but note it. gridfs.download_to_stream writes to a sync temp file inside the event loop (minor blocking)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin import", "issues": ["Extraction progress (job-progress 'فك الضغط x%') was too fast to see for small zips. Only the final 'اكتمل' state was seen; this is expected and not a defect."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_zip_upload.py", "/app/test_reports/pytest/pytest_zip.xml", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Fix the sample generator /app/tests/samples/make_zips.py: TEST_NoCRS.gpkg is NOT CRS-less. GeoSeries(...).to_crs(32638).values keeps the CRS, so the gpkg has srs_id 32638 and the UI shows 'EPSG:32638' instead of 'بدون CRS ← UTM 38N'. Build plain shapely Points (see _true_nocrs_zip in test_zip_upload.py). The app's default-CRS path itself works.",
+    "Optional: limit the total uncompressed size of the gpkg entries (e.g. 500MB) before extracting, and avoid reading the whole gpkg into memory in gpkg_layers_of.",
+    "Optional: make test_gpkg_import.py independent of prior state (auto_created assertion), or clean FBG7001 in a fixture."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 914 lines (>700); consider moving the gpkg/zip upload code into its own module.",
+    "upload_size runs only after FastAPI has received the whole body, so the 500MB limit does not stop the transfer early. Fine behind ingress, but noted.",
+    "If two gpkg files in the zip share a basename (a/x.gpkg, b/x.gpkg), the zip-choice-{filename} testid and the visible names collide; the path is shown, so this is minor."
+  ],
+  "updated_files": ["/app/backend/tests/test_zip_upload.py"],
+  "success_rate": {"backend": "100% (9/9 zip tests; 85/86 full suite, 1 failure is order-dependent test pollution)", "frontend": "100%"},
+  "test_credentials": "Admin PIN 11223344 (from /app/memory/test_credentials.md). No lockout triggered.",
+  "seed_data_creation": "None kept. Test cabinets FBG7001/7002/7005/7006, UNKNOWN items and gpkg_uploads were removed with the cleanup command. Seeded FBG1900-1904 are intact (5 cabinets, 0 gpkg_uploads). The temporary 100MB zip and true-NoCRS files were deleted.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run zip tests serially: REACT_APP_BACKEND_URL=... pytest tests/test_zip_upload.py -n 0. They create FBG7001/7002/7005/7006 + UNKNOWN; clean up with the mongosh command from the briefing. test_nearest.py needs REACT_APP_BACKEND_URL exported. Desktop shows the selected cabinet in a side panel; on mobile (390px) it is a bottom card. The ruler adds points by tapping the map (measure-add-center-btn is not always present)."
+}

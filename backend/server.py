@@ -593,6 +593,7 @@ async def create_item(layer: str, body: dict, request: Request):
 
 MAX_UPLOAD = 500 * 1024 * 1024
 ZIP_CHUNK = 4 * 1024 * 1024
+MAX_EXTRACTED = 1024 * 1024 * 1024
 
 
 async def cleanup_uploads():
@@ -631,6 +632,8 @@ async def run_unzip(job_id: str, zip_id, zip_name: str):
                 names = "، ".join(os.path.basename(i.filename) for i in entries[:40]) or "(فارغ)"
                 raise ValueError(f"هذا الـ ZIP لا يحتوي على ملف gpkg، يوجد بداخله: {names}")
             total = sum(i.file_size for i in gpkgs)
+            if total > MAX_EXTRACTED:
+                raise ValueError("حجم ملفات gpkg بعد فك الضغط كبير جداً (اكثر من 1 غ.ب)")
             await set_job(job_id, phase="extracting", total=total, message=f"فك الضغط: {len(gpkgs)} ملف gpkg")
             done, files = 0, []
             for info in gpkgs:

@@ -37,6 +37,10 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 - Map: empty on open with cabinet list (public /api/cabinets/list), search by full id or number, summary bar with counts + "مسح البحث / عرض الكل"
 - Tested iteration_5: backend 100% incl. 33k-row perf test (~4s), frontend 100%
 
+## Implemented (2026-12-03, iteration 6)
+- Upload accepts .gpkg or .zip (500MB limit); zip stored in GridFS then extracted by background job with % progress (only .gpkg entries, ignores BOQ/PDF/Excel/__MACOSX), multiple gpkg -> chooser, none -> message listing files, extracted size cap 1GB; CRS-less layers assume EPSG:32638 (UTM 38N)
+- Tested iteration_6: backend + frontend 100% (100MB zip via ingress OK)
+
 ## Backlog
 - P1: verify proxy hop count (TRUSTED_PROXY_HOPS) on production domain
 - P1: upload size guard for very large files; .xls (old Excel) support
