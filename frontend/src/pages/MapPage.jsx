@@ -81,7 +81,7 @@ export default function MapPage() {
   const [live, setLive] = useState(false);
   const [follow, setFollow] = useState(false);
   const [denied, setDenied] = useState(false);
-  const [enableSignal, setEnableSignal] = useState(0);
+  const startLocRef = useRef(null);
   const stopFollow = useCallback(() => setFollow(false), []);
   const target = live ? nearest?.[0] : null;
   const liveDist = target && myPos ? dist([myPos.lat, myPos.lng], [target.lat, target.lng]) : null;
@@ -190,7 +190,7 @@ export default function MapPage() {
                 </button>
                 <LiveLocationButton
                   autoStart
-                  startSignal={enableSignal}
+                  startRef={startLocRef}
                   onDenied={() => setDenied(true)}
                   onGranted={() => setDenied(false)}
                   onFirstFix={(pos, auto) => {
@@ -215,7 +215,7 @@ export default function MapPage() {
               </div>
               <div className="absolute top-[72px] inset-x-3 z-[1001] space-y-2 max-w-xl mx-auto">
                 {denied && !live && (
-                  <LocationDeniedBanner onEnable={() => setEnableSignal((n) => n + 1)} onClose={() => setDenied(false)} />
+                  <LocationDeniedBanner onEnable={() => startLocRef.current?.()} onClose={() => setDenied(false)} />
                 )}
                 {!online && (
                   <div className="rounded-xl bg-amber-100 text-amber-900 text-sm font-semibold px-3 py-2 flex items-center gap-2 shadow" data-testid="offline-banner">

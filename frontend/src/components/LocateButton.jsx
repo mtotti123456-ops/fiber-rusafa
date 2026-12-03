@@ -21,7 +21,7 @@ const bearingDeg = (a, b) => {
   return ((Math.atan2(y, x) / r) + 360) % 360;
 };
 
-export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop, autoStart = false, startSignal = 0, onDenied, onGranted }) {
+export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop, autoStart = false, startRef, onDenied, onGranted }) {
   const [state, setState] = useState("off");
   const watchRef = useRef(null);
   const lastRef = useRef(null);
@@ -95,19 +95,25 @@ export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop, auto
 
   useEffect(() => {
     if (!autoStart) return undefined;
-    return whenSplashDone(() => {
-      const perms = navigator.permissions?.query?.({ name: "geolocation" });
-      if (!perms) {
+    return whenSplashDone((res) => {
+      if (res.status === "granted" || res.status === "unavailable") {
         start(true);
         return;
       }
-      perms.then((s) => (s.state === "denied" ? onDenied?.() : start(true))).catch(() => start(true));
+      if (res.status !== "nosplash") {
+        onDenied?.();
+        return;
+      }
+      const perms = navigator.permissions?.query?.({ name: "geolocation" });
+      if (!perms) {
+        onDenied?.();
+        return;
+      }
+      perms.then((s) => (s.state === "granted" ? start(true) : onDenied?.())).catch(() => onDenied?.());
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (startSignal) start(false);
-  }, [startSignal]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (startRef) startRef.current = () => start(false);
 
   useEffect(() => () => {
     if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
@@ -128,7 +134,7 @@ export function LocationDeniedBanner({ onEnable, onClose }) {
   return (
     <div className="glass rounded-2xl border border-slate-200 shadow-xl p-3 flex items-center gap-3 rise-in" data-testid="location-denied-banner">
       <LocateFixed className="w-6 h-6 shrink-0 text-sky-700" />
-      <p className="flex-1 text-sm font-semibold text-slate-900">فعل الموقع حتى تشوف أقرب كابينة عليك</p>
+      <p className="flex-1 text-sm font-semibold text-slate-900">فعل الموقع حتى تشوف أقرب كابينة</p>
       <button onClick={onEnable} className="h-10 px-4 rounded-full bg-[#0369a1] text-white text-sm font-bold whitespace-nowrap active:scale-95 transition-transform" data-testid="location-enable-btn">فعل الموقع</button>
       <button onClick={onClose} className="w-9 h-9 shrink-0 rounded-full hover:bg-slate-100 inline-flex items-center justify-center" data-testid="location-denied-close-btn" aria-label="اغلاق">
         <X className="w-4 h-4" />
