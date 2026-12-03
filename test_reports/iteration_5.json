@@ -1,0 +1,35 @@
+{
+  "summary": "Full test of the GPKG import feature, backend and frontend. Backend: a new pytest file (test_gpkg_import.py) has 9 of 9 tests passing. (1) Upload returns 401 for visitors and 400 for a .csv or a corrupt .gpkg. The layers returned are Poles (Point, 7, guess poles), FAT_Boxes (3, fats), Foc (2, handholes) and Fiber_Cables (LineString, 1, cables), all with crs EPSG:32638. (2) The import job finished 'done' with cabinets_total 2, auto_created 2, unknown_total 2 and dropped {errors 0, invalid_coords 1, duplicates 2}. per_cabinet FBG7001 has 3 poles, 2 fats, 1 handhole and 1 cable. layers_report counts are correct. (3) The public list with q=7001 gives counts 3/2/1, and 'fbg 1900' returns only FBG1900. /cabinets/FBG7001/full returns the poles, fats and handholes plus 1 cable with 3 vertices. UTM was converted to WGS84 correctly (P1 is at 33.34,44.40). (4) Orphans contains P99 and HH2. (5) Re-importing is idempotent: added 0, updated equals total, auto_created 0. Performance: 300 cabinets x 100 UTM poles plus 3000 FATs (33k rows, 4.1MB) uploaded in 0.6s and the job finished in about 4s. Progress went 3000 -> 11000 -> 19000 -> 27000 -> 33000, and all 300 cabinets have 100 poles and 10 fats. List and full queries took about 0.15s. A 21.7MB .gpkg uploaded through the ingress fine (1.1s), so the user's 19.4MB file size is OK. Frontend: admin login via ☰ -> دخول المدير -> PIN reaches /admin. The import tab has accept=.gpkg, the upload button and 4 layer rows with the correct pre-guessed selects. job-progress-bar was seen. The report shows cabinets 2, added 10, updated 0, unknown 2, dropped 3 (2 duplicates, 1 coords, 0 errors, 2 auto-created), the layers table, and rows for FBG7001 (3,2,1,1) and FBG7002 (1,0,0,0). The orphans tab lists P99 and HH2 as UNKNOWN. Visitor map: 0 .mk markers on open, the cabinet list shows (7) with counts, and the filter '7001' narrows it to FBG7001. Search suggestions work for '7001', 'fbg 1900' and '1900'. Selecting FBG7001 navigates to ?cab=FBG7001, shows only its 7 markers (poles 1,2,4, F1, F2, HH1 and the cabinet), and hides the list. The summary bar shows 'FBG7001 3 عمود 2 FAT 1 حفرة'. The green #16a34a cable polyline comes from the cables layer. clear-search-btn returns to the list with 0 markers. FBG1900 still shows correctly (10 markers, 3/4/2). Regression: selected-card Waze and Google hrefs have the exact coordinates, the measure tool works (length, azimuth, lat/lon), and visitor requests to /api/stats, orphans, jobs, layers and gpkg/upload all return 401. The 390px layout is OK. No page errors.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/gpkg/upload", "issue": "When a file is uploaded but never imported, it stays in GridFS (gpkg_uploads) forever. There is no TTL or cleanup, and each orphaned upload is about 20MB. There is also no server-side file size limit."},
+      {"endpoint": "POST /api/gpkg/import (gpkg.map_row)", "issue": "trailing_no() strips the prefix from pole numbers: 'TEST_FBG7001-P1' becomes pole_no '1', so the map label is '1'. The seeded/CSV data shows 'P1'. This makes labels inconsistent between import sources. Please confirm this is intended."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin stats header", "issues": ["The stat cards show cabinets, poles, FAT and handholes, but no cables count. Imported cables are not visible anywhere in the admin page apart from the import report."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_gpkg_import.py", "/app/test_reports/pytest/pytest_gpkg.xml", "/app/tests/samples/make_perf_gpkg.py", "/app/tests/samples/run_perf.py"],
+  "action_items": [
+    "(Optional) Add TTL cleanup for uploads in GridFS gpkg_uploads that are never imported, e.g. delete them after 1h, and add a max upload size.",
+    "(Optional) Decide whether pole_no should keep its 'P' prefix (P1) so labels match the seed/CSV data.",
+    "(Optional) Show the cables count in the admin stats."
+  ],
+  "critical_code_review_comments": [
+    "run_gpkg holds all rows of all layers in memory and calls refresh_counts() on every cabinet. This is fine at 33k rows (4s); for the real file it is acceptable.",
+    "cabinet_full caps each layer at 5000 rows and cables at 2000 without telling the client it was truncated.",
+    "orphans() runs distinct over all cabinet keys and then a $nin. This is OK for thousands of cabinets but a $lookup or flag would scale better."
+  ],
+  "updated_files": ["/app/backend/tests/test_gpkg_import.py", "/app/tests/samples/make_perf_gpkg.py", "/app/tests/samples/run_perf.py"],
+  "success_rate": {"backend": "100% (9/9 + perf)", "frontend": "100%"},
+  "test_credentials": "Admin PIN 11223344 works. No wrong PINs were tried.",
+  "seed_data_creation": "Test data was created and then fully removed: FBG7001/7002, P99, HH2, the cable, and the perf data FBG9000-FBG9299 (300 cabinets, 30k poles, 3k fats). The DB is back to its seed state (5 cabinets, 15 poles, 20 fats, 10 handholes, 0 cables, 0 GridFS files). Note: running the review's cleanup regex /^TEST_/ on poles also deleted the perf poles; the perf cabinets and fats were then deleted with /^FBG9\\d{3}/. Import jobs and log entries from the tests remain in db.jobs and db.logs.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run pytest tests/test_gpkg_import.py -n 0 (it needs the sample /app/tests/samples/TEST_Layers.gpkg), then clean up with the mongosh regex from the review request. For perf: python make_perf_gpkg.py && python run_perf.py, then clean up with /^FBG9\\d{3}/ on key and cab_key. Map markers are .leaflet-marker-icon .mk, and imported pole labels are numeric ('1','2','4')."
+}

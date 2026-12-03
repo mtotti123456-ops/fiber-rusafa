@@ -27,11 +27,11 @@ function Stats() {
     api.get("/stats").then((r) => setS(r.data)).catch(() => {});
   }, []);
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" data-testid="admin-stats">
-      {Object.entries(LAYERS).map(([k, cfg]) => (
+    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2" data-testid="admin-stats">
+      {[...Object.entries(LAYERS), ["cables", { label: "الكابلات", color: "#16a34a" }]].map(([k, cfg]) => (
         <div key={k} className="rounded-xl bg-white border border-slate-200 p-3" data-testid={`stat-${k}`}>
           <div className="text-xs font-semibold text-slate-500 flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: cfg.color }} />{cfg.label}</div>
-          <div className="text-2xl font-bold tabular-nums">{s ? s[k].toLocaleString("en") : "-"}</div>
+          <div className="text-2xl font-bold tabular-nums">{s ? (s[k] ?? 0).toLocaleString("en") : "-"}</div>
         </div>
       ))}
     </div>

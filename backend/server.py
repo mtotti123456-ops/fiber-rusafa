@@ -503,7 +503,7 @@ PROJ = {"_id": 0}
 
 @api.get("/stats")
 async def stats():
-    return {layer: await db[layer].estimated_document_count() for layer in LAYERS}
+    return {**{layer: await db[layer].estimated_document_count() for layer in LAYERS}, "cables": await db.cables.estimated_document_count()}
 
 
 @public.get("/cabinets/search")
@@ -595,6 +595,12 @@ async def gpkg_upload(file: UploadFile = File(...)):
         raise HTTPException(400, "يرجى رفع ملف GeoPackage بصيغة .gpkg فقط")
     upload_id = uuid.uuid4().hex
     data = await file.read()
+    if len(data) > 200 * 1024 * 1024:
+        raise HTTPException(413, "حجم الملف اكبر من 200 م.ب")
+    cutoff = (now() - timedelta(hours=2)).isoformat()
+    async for old in gridfs.find({"metadata.at": {"$lt": cutoff}}):
+        with suppress(Exception):
+            await gridfs.delete(old._id)
     try:
         layers = await asyncio.to_thread(gpkg.list_layers, data)
     except Exception as exc:

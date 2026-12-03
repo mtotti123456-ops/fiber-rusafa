@@ -31,6 +31,12 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 - Tested iteration_4: frontend 100%
 - Assumption: no real cable-route data, so the green route follows pole number order
 
+## Implemented (2026-12-03, iteration 5)
+- GPKG-only import (admin): upload .gpkg (stored temporarily in GridFS, cleaned after import / after 2h), list layers with guessed type, user maps layers -> poles/fats/handholes/cables/cabinets, background job reads with pyogrio, reprojects to EPSG:4326, extracts cabinet_id (cabinet/FDT/FBG/name field -> element-name prefix -> UNKNOWN), same cleaning rules, batch upserts with %, auto-creates missing cabinets at element centroid, cached per-cabinet counts, report (total cabinets, per-cabinet counts, dropped rows by reason, UNKNOWN)
+- cabinet_id field + index on all collections; new cables collection (real cable route drawn green)
+- Map: empty on open with cabinet list (public /api/cabinets/list), search by full id or number, summary bar with counts + "مسح البحث / عرض الكل"
+- Tested iteration_5: backend 100% incl. 33k-row perf test (~4s), frontend 100%
+
 ## Backlog
 - P1: verify proxy hop count (TRUSTED_PROXY_HOPS) on production domain
 - P1: upload size guard for very large files; .xls (old Excel) support
