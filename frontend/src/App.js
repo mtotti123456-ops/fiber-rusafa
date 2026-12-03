@@ -9,7 +9,7 @@ import CabinetPage from "@/pages/CabinetPage";
 import AdminPage from "@/pages/AdminPage";
 
 function Gate() {
-  const { status } = useAuth();
+  const { status, isAdmin } = useAuth();
   if (status === "loading") {
     return (
       <div className="h-[100dvh] flex items-center justify-center text-slate-500" data-testid="app-loading">
@@ -17,12 +17,12 @@ function Gate() {
       </div>
     );
   }
-  if (status === "out") return <LoginPage />;
   return (
     <Routes>
       <Route path="/" element={<MapPage />} />
       <Route path="/cabinet/:cabId" element={<CabinetPage />} />
-      <Route path="/admin" element={<AdminPage />} />
+      <Route path="/login" element={isAdmin ? <Navigate to="/admin" replace /> : <LoginPage />} />
+      <Route path="/admin" element={isAdmin ? <AdminPage /> : <Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

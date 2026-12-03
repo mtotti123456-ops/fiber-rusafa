@@ -368,6 +368,7 @@ def check_layer(layer: str):
 
 # ---------- Protected API ----------
 api = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
+public = APIRouter(prefix="/api")
 PROJ = {"_id": 0}
 
 
@@ -376,7 +377,7 @@ async def stats():
     return {layer: await db[layer].estimated_document_count() for layer in LAYERS}
 
 
-@api.get("/cabinets/search")
+@public.get("/cabinets/search")
 async def search_cabinets(q: str = ""):
     k = norm_key(q)
     if not k:
@@ -389,7 +390,7 @@ async def search_cabinets(q: str = ""):
     return res
 
 
-@api.get("/cabinets/nearest")
+@public.get("/cabinets/nearest")
 async def nearest_cabinets(lat: float, lng: float, limit: int = Query(3, ge=1, le=10)):
     fields = {"_id": 0, "cab_id": 1, "name": 1, "lat": 1, "lng": 1, "key": 1}
 
@@ -410,7 +411,7 @@ async def nearest_cabinets(lat: float, lng: float, limit: int = Query(3, ge=1, l
     return found[:limit]
 
 
-@api.get("/cabinets/{cab_id}/full")
+@public.get("/cabinets/{cab_id}/full")
 async def cabinet_full(cab_id: str):
     k = norm_key(cab_id)
     cab = await db.cabinets.find_one({"key": k}, PROJ)
@@ -621,6 +622,7 @@ async def https_only(request: Request, call_next):
 
 
 app.include_router(auth_router)
+app.include_router(public)
 app.include_router(api)
 
 app.add_middleware(

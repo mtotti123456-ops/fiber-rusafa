@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Lock, Delete, Loader2, ShieldCheck } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Lock, Delete, Loader2, ShieldCheck, ArrowRight } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { errMsg } from "@/lib/api";
 
@@ -17,6 +18,7 @@ function useCountdown() {
 
 export default function LoginPage() {
   const { login } = useAuth();
+  const navigate = useNavigate();
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -29,6 +31,7 @@ export default function LoginPage() {
     setError("");
     try {
       await login(pin);
+      navigate("/admin", { replace: true });
     } catch (err) {
       const d = err?.response?.data?.detail;
       if (err?.response?.status === 429 && d?.retry_after) setLock(d.retry_after);
@@ -53,8 +56,8 @@ export default function LoginPage() {
       <form onSubmit={submit} className="w-full max-w-sm bg-white rounded-3xl shadow-2xl p-6 space-y-5 rise-in">
         <div className="text-center space-y-2">
           <div className="w-16 h-16 rounded-2xl bg-[#dc2626] text-white mx-auto flex items-center justify-center"><Lock className="w-8 h-8" /></div>
-          <h1 className="text-2xl font-bold text-slate-900">كابينات الرصافة</h1>
-          <p className="text-sm text-slate-500">ادخل رمز المدير للدخول الى النظام</p>
+          <h1 className="text-2xl font-bold text-slate-900">دخول المدير</h1>
+          <p className="text-sm text-slate-500">ادخل رمز المدير للتحكم بالبيانات</p>
         </div>
         <input type="password" inputMode="numeric" autoComplete="current-password" value={pin}
           onChange={(e) => setPin(e.target.value)} disabled={lock > 0} placeholder="الرمز السري"
@@ -76,6 +79,10 @@ export default function LoginPage() {
           className="w-full h-14 rounded-xl bg-[#0369a1] text-white text-lg font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.98] transition-transform">
           {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <ShieldCheck className="w-5 h-5" />} تسجيل الدخول
         </button>
+        <Link to="/" data-testid="login-back-to-map-link"
+          className="w-full h-12 rounded-xl border border-slate-200 text-slate-700 font-semibold inline-flex items-center justify-center gap-2 hover:bg-slate-50">
+          <ArrowRight className="w-4 h-4" /> رجوع للخريطة
+        </Link>
       </form>
     </div>
   );

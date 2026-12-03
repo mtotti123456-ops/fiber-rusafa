@@ -1,29 +1,18 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 
 const AuthCtx = createContext(null);
-const FLAG = "fiber_authed";
-
-async function clearOfflineData() {
-  localStorage.removeItem(FLAG);
-  if ("caches" in window) await caches.delete("fiber-data-v1");
-}
 
 export function AuthProvider({ children }) {
   const [status, setStatus] = useState("loading");
+  const checking = useRef(false);
 
   const check = useCallback(async () => {
     try {
       await api.get("/auth/me");
-      localStorage.setItem(FLAG, "1");
-      setStatus("in");
-    } catch (e) {
-      if (!e.response && localStorage.getItem(FLAG)) {
-        setStatus("in");
-        return;
-      }
-      await clearOfflineData();
-      setStatus("out");
+      setStatus("admin");
+    } catch {
+      setStatus("visitor");
     }
   }, []);
 
@@ -31,33 +20,29 @@ export function AuthProvider({ children }) {
     check();
   }, [check]);
 
-  const [checking, setChecking] = useState(false);
-
   useEffect(() => {
     const onExpired = async () => {
-      if (checking) return;
-      setChecking(true);
+      if (checking.current) return;
+      checking.current = true;
       await new Promise((r) => setTimeout(r, 300));
       await check();
-      setChecking(false);
+      checking.current = false;
     };
     window.addEventListener("auth:expired", onExpired);
     return () => window.removeEventListener("auth:expired", onExpired);
-  }, [check, checking]);
+  }, [check]);
 
   const login = async (pin) => {
     await api.post("/auth/login", { pin });
-    localStorage.setItem(FLAG, "1");
-    setStatus("in");
+    setStatus("admin");
   };
 
   const logout = async () => {
     await api.post("/auth/logout").catch(() => {});
-    await clearOfflineData();
-    setStatus("out");
+    setStatus("visitor");
   };
 
-  return <AuthCtx.Provider value={{ status, login, logout }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ status, isAdmin: status === "admin", login, logout }}>{children}</AuthCtx.Provider>;
 }
 
 export const useAuth = () => useContext(AuthCtx);
