@@ -19,10 +19,10 @@ export const poleIcon = (label) =>
     html: hit('<svg width="16" height="14" viewBox="0 0 16 14"><path d="M8 1 L15 13 H1 Z" fill="#16a34a" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>', label),
   }));
 
-export const fatIcon = (label, active) =>
-  cached(`f|${label}|${active}`, () => L.divIcon({
+export const fatIcon = (label) =>
+  cached(`f|${label}`, () => L.divIcon({
     ...base,
-    html: hit(`<span class="mk-sq" style="background:${active ? "#16a34a" : "#64748b"}"></span>`, label, active ? "mk-fat" : "mk-fat mk-off"),
+    html: hit('<svg width="16" height="14" viewBox="0 0 16 14"><path d="M8 1 L15 13 H1 Z" fill="#16a34a" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>', label, "mk-fat"),
   }));
 
 export const holeIcon = (label) =>

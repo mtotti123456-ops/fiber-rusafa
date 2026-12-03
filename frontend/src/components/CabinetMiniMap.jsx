@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { MapContainer, TileLayer, Marker, Polyline, useMap } from "react-leaflet";
 import L from "leaflet";
-import { poleIcon, fatIcon, holeIcon, cabinetIcon } from "@/lib/markers";
+import { fatIcon, holeIcon, cabinetIcon } from "@/lib/markers";
 import { isActive } from "@/lib/layers";
 
 function FitAll({ points }) {
@@ -25,7 +25,6 @@ export function CabinetMiniMap({ data }) {
         )))}
         {handholes.map((h) => <Marker key={h.key} position={[h.lat, h.lng]} icon={holeIcon(h.hole_no)} />)}
         {fats.map((f) => <Marker key={f.key} position={[f.lat, f.lng]} icon={fatIcon(f.fat_no, isActive(f.status) || !f.status)} />)}
-        {poles.map((p) => <Marker key={p.key} position={[p.lat, p.lng]} icon={poleIcon(null)} />)}
         <Marker position={[cabinet.lat, cabinet.lng]} icon={cabinetIcon(cabinet.cab_id)} />
       </MapContainer>
     </div>

@@ -7,7 +7,6 @@ import { LayerGlyph } from "@/components/LayerGlyph";
 
 const LEGEND = [
   ["cabinets", "كابينة"],
-  ["poles", "عمود"],
   ["fats", "صندوق FAT"],
   ["handholes", "حفرة يدوية"],
 ];
@@ -44,7 +43,6 @@ export function MapMenu({ open, onOpenChange, isAdmin, controls, savePoints, tem
             {LEGEND.map(([l, label]) => (
               <li key={l} className="flex items-center gap-2"><LayerGlyph layer={l} size={14} />{label}</li>
             ))}
-            <li className="flex items-center gap-2"><span className="w-3 h-3 rounded-[2px] bg-[#64748b]" />FAT غير فعال</li>
             <li className="flex items-center gap-2"><span className="w-5 h-1 rounded bg-[#16a34a]" />مسار الكابل</li>
           </ul>
         </section>

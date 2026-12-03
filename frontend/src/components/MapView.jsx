@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { MapContainer, TileLayer, Marker, Polyline, Circle, CircleMarker, ScaleControl, useMap } from "react-leaflet";
-import { cabinetIcon, poleIcon, fatIcon, holeIcon } from "@/lib/markers";
+import { cabinetIcon, fatIcon, holeIcon } from "@/lib/markers";
 import { isActive } from "@/lib/layers";
 import { MeasureLayer } from "@/components/MeasureTool";
 
@@ -16,7 +16,6 @@ const numOf = (p) => {
 };
 
 const ICON = {
-  poles: () => poleIcon(null),
   fats: (it) => fatIcon(it.fat_no || it.fat_id, isActive(it.status)),
   handholes: (it) => holeIcon(it.hole_no || it.hole_id),
 };
@@ -87,7 +86,7 @@ export function MapView({ cabinet, elements, cables = [], basemap, focus, myPos,
         <FitTo cabinet={cabinet} elements={elements} />
         <FocusOn focus={focus} />
         {cabinet && <NetworkLines elements={elements} cables={visibleCables(cables, elements)} />}
-        {cabinet && elements.map(({ layer, item }) => (
+        {cabinet && elements.filter((e) => e.layer !== "poles").map(({ layer, item }) => (
           <Marker key={`${layer}-${item.key}-${m}`} position={[item.lat, item.lng]} icon={ICON[layer](item)} interactive={!m}
             eventHandlers={{ click: () => onSelect({ layer, item }) }} />
         ))}
