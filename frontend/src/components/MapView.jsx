@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, ZoomControl } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, Polyline, Circle, CircleMarker, useMap, ZoomControl } from "react-leaflet";
 import { makeIcon } from "@/lib/markers";
 import { LAYERS, elementColor } from "@/lib/layers";
 import { InfoPopup } from "@/components/InfoPopup";
 
 const CENTER = [33.335, 44.43];
-const TILES = {
-  street: { url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", attr: "&copy; OpenStreetMap", maxNative: 19 },
+export const TILES = {
+  street: { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attr: "&copy; OpenStreetMap", maxNative: 19 },
   satellite: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", attr: "Tiles &copy; Esri", maxNative: 19 },
 };
 
@@ -25,7 +25,8 @@ function FocusOn({ focus, refs }) {
   const map = useMap();
   useEffect(() => {
     if (!focus) return;
-    map.flyTo([focus.lat, focus.lng], 18, { duration: 0.6 });
+    map.flyTo([focus.lat, focus.lng], focus.zoom || 18, { duration: 0.6 });
+    if (!focus.ref) return;
     const t = setTimeout(() => refs.current[focus.ref]?.openPopup(), 700);
     return () => clearTimeout(t);
   }, [focus, map, refs]);
@@ -42,7 +43,7 @@ function AutoResize() {
   return null;
 }
 
-export function MapView({ cabinet, elements, basemap, focus }) {
+export function MapView({ cabinet, elements, basemap, focus, myPos }) {
   const refs = useRef({});
   const tile = TILES[basemap];
   return (
@@ -68,6 +69,14 @@ export function MapView({ cabinet, elements, basemap, focus }) {
             ref={(el) => { refs.current[`cabinets:${cabinet.key}`] = el; }}>
             <Popup autoPanPaddingTopLeft={[20, 170]}><InfoPopup layer="cabinets" item={cabinet} /></Popup>
           </Marker>
+        )}
+        {myPos && (
+          <>
+            <Circle center={[myPos.lat, myPos.lng]} radius={Math.min(myPos.acc || 0, 500)} pathOptions={{ color: "#0ea5e9", weight: 1, fillOpacity: 0.12 }} />
+            <CircleMarker center={[myPos.lat, myPos.lng]} radius={9} pathOptions={{ color: "#fff", weight: 3, fillColor: "#0ea5e9", fillOpacity: 1 }}>
+              <Popup><div data-testid="my-location-popup" className="font-semibold">موقعي الحالي</div></Popup>
+            </CircleMarker>
+          </>
         )}
       </MapContainer>
     </div>

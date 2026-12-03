@@ -66,6 +66,7 @@ INDEXES: dict[str, list[IndexModel]] = {
     "jobs": [IndexModel([("id", ASCENDING)], name="id", unique=True)],
     "failed_logins": [IndexModel([("at", ASCENDING)], name="at_ttl", expireAfterSeconds=86400)],
 }
+INDEXES["cabinets"].append(IndexModel([("lat", ASCENDING), ("lng", ASCENDING)], name="lat_lng"))
 
 
 async def ensure_indexes() -> None:
@@ -83,6 +84,12 @@ def now():
 
 def norm_key(v) -> str:
     return re.sub(r"\s+", "", str(v or "")).upper()
+
+
+def haversine_m(lat1, lng1, lat2, lng2) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lng2 - lng1) / 2) ** 2
+    return 6371000 * 2 * math.asin(math.sqrt(a))
 
 
 def client_ip(request: Request) -> str:
@@ -380,6 +387,26 @@ async def search_cabinets(q: str = ""):
         more = await db.cabinets.find({"key": {"$regex": re.escape(k), "$nin": [r["key"] for r in res]}}, fields).limit(10 - len(res)).to_list(10)
         res += more
     return res
+
+
+@api.get("/cabinets/nearest")
+async def nearest_cabinets(lat: float, lng: float, limit: int = Query(3, ge=1, le=10)):
+    fields = {"_id": 0, "cab_id": 1, "name": 1, "lat": 1, "lng": 1, "key": 1}
+
+    async def in_box(d):
+        box = {"lat": {"$gte": lat - d, "$lte": lat + d}, "lng": {"$gte": lng - d, "$lte": lng + d}}
+        return await db.cabinets.find(box, fields).to_list(20000)
+
+    d = 0.005
+    found = await in_box(d)
+    while len(found) < limit and d < 1.0:
+        d *= 3
+        found = await in_box(d)
+    found = await in_box(d * 1.5)
+    for c in found:
+        c["distance_m"] = round(haversine_m(lat, lng, c["lat"], c["lng"]))
+    found.sort(key=lambda c: c["distance_m"])
+    return found[:limit]
 
 
 @api.get("/cabinets/{cab_id}/full")

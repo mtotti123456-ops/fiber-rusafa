@@ -1,20 +1,62 @@
-const CACHE = "fiber-rusafa-v1";
+const SHELL_CACHE = "fiber-shell-v2";
+const TILE_CACHE = "fiber-tiles-v1";
+const KEEP = [SHELL_CACHE, TILE_CACHE];
+const MAX_TILES = 6000;
+const TILE_HOSTS = ["tile.openstreetmap.org", "server.arcgisonline.com"];
 const SHELL = ["/", "/manifest.json", "/icon-192.png", "/icon-512.png"];
+let puts = 0;
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL_CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => !KEEP.includes(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
   );
 });
 
-self.addEventListener("fetch", (e) => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.pathname.startsWith("/api") || url.origin !== self.location.origin) return;
-  if (e.request.mode === "navigate") {
-    e.respondWith(fetch(e.request).catch(() => caches.match("/")));
+async function trimTiles(cache) {
+  const keys = await cache.keys();
+  if (keys.length > MAX_TILES) await Promise.all(keys.slice(0, keys.length - MAX_TILES).map((k) => cache.delete(k)));
+}
+
+async function tileFirst(request) {
+  const cache = await caches.open(TILE_CACHE);
+  const cached = await cache.match(request.url);
+  if (cached) return cached;
+  try {
+    const res = await fetch(new Request(request.url, { mode: "cors", credentials: "omit" }));
+    if (res.ok) {
+      await cache.put(request.url, res.clone());
+      if (++puts % 100 === 0) trimTiles(cache);
+    }
+    return res;
+  } catch (err) {
+    return fetch(request);
   }
+}
+
+async function networkFirst(request, key) {
+  const cache = await caches.open(SHELL_CACHE);
+  try {
+    const res = await fetch(request);
+    if (res.ok) cache.put(key || request, res.clone());
+    return res;
+  } catch (err) {
+    return (await cache.match(key || request)) || Response.error();
+  }
+}
+
+self.addEventListener("fetch", (e) => {
+  const req = e.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (TILE_HOSTS.some((h) => url.hostname.endsWith(h))) {
+    e.respondWith(tileFirst(req));
+    return;
+  }
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api")) return;
+  if (req.mode === "navigate") e.respondWith(networkFirst(req, "/"));
+  else if (url.pathname.startsWith("/static/") || SHELL.includes(url.pathname)) e.respondWith(networkFirst(req));
 });

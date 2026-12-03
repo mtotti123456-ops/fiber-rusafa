@@ -1,14 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Loader2, MapPinned } from "lucide-react";
+import { Loader2, MapPinned, WifiOff } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
 import { ELEMENT_LAYERS, isActive } from "@/lib/layers";
 import { AppHeader } from "@/components/AppHeader";
 import { SearchBox } from "@/components/SearchBox";
 import { MapControls } from "@/components/MapControls";
-import { MapView } from "@/components/MapView";
+import { MapView, TILES } from "@/components/MapView";
 import { ElementsList } from "@/components/ElementsList";
+import { LocateButton, NearestCard } from "@/components/LocateButton";
+import { OfflineSaveButton } from "@/components/OfflineSaveButton";
+
+function useOnline() {
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const up = () => setOnline(true);
+    const down = () => setOnline(false);
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
+  }, []);
+  return online;
+}
 
 export default function MapPage() {
   const [params, setParams] = useSearchParams();
@@ -20,6 +34,26 @@ export default function MapPage() {
   const [fatFilter, setFatFilter] = useState("all");
   const [focus, setFocus] = useState(null);
   const scrollRef = useRef(null);
+  const [myPos, setMyPos] = useState(null);
+  const [nearest, setNearest] = useState(null);
+  const online = useOnline();
+
+  const onPosition = (pos, items) => {
+    setMyPos(pos);
+    setNearest(items);
+    const pts = [[pos.lat, pos.lng], ...items.slice(0, 1).map((c) => [c.lat, c.lng])];
+    const mid = pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
+    setFocus({ lat: mid[0], lng: mid[1], zoom: 15, n: Date.now() });
+  };
+
+  const selectCab = (id) => {
+    setNearest(null);
+    setParams({ cab: id });
+  };
+
+  const savePoints = data
+    ? [[data.cabinet.lat, data.cabinet.lng], ...ELEMENT_LAYERS.flatMap((l) => data[l].map((it) => [it.lat, it.lng]))]
+    : myPos ? [[myPos.lat, myPos.lng]] : null;
 
   useEffect(() => {
     if (!cab) {
@@ -55,9 +89,14 @@ export default function MapPage() {
           </aside>
         )}
         <div className={`relative order-1 lg:order-2 lg:flex-1 lg:h-auto ${data ? "h-[62dvh] shrink-0" : "flex-1 min-h-[400px]"}`}>
-          <MapView cabinet={data?.cabinet} elements={elements} basemap={basemap} focus={focus} />
+          <MapView cabinet={data?.cabinet} elements={elements} basemap={basemap} focus={focus} myPos={myPos} />
           <div className="absolute top-3 inset-x-3 z-[1000] space-y-2 max-w-2xl">
-            <SearchBox initial={cab} onSelect={(id) => setParams({ cab: id })} />
+            {!online && (
+              <div className="rounded-xl bg-amber-100 text-amber-900 text-sm font-semibold px-3 py-2 flex items-center gap-2 shadow" data-testid="offline-banner">
+                <WifiOff className="w-4 h-4" /> بدون انترنت - تظهر الخرائط المحفوظة فقط
+              </div>
+            )}
+            <SearchBox initial={cab} onSelect={selectCab} />
             <MapControls basemap={basemap} setBasemap={setBasemap} visible={visible} setVisible={setVisible}
               fatFilter={fatFilter} setFatFilter={setFatFilter} />
           </div>
@@ -66,12 +105,21 @@ export default function MapPage() {
               <Loader2 className="w-8 h-8 animate-spin text-sky-700" />
             </div>
           )}
-          {!data && !loading && (
-            <div className="absolute bottom-8 inset-x-4 z-[1000] mx-auto max-w-md glass rounded-2xl border border-slate-200 shadow-lg p-4 flex items-center gap-3 rise-in" data-testid="map-empty-hint">
-              <MapPinned className="w-8 h-8 text-[#dc2626] shrink-0" />
-              <p className="text-sm text-slate-700">ابحث عن رقم الكابينة لعرضها مع اعمدتها وصناديق FAT والحفر اليدوية التابعة لها.</p>
+          <div className="absolute bottom-3 right-3 left-14 z-[1000] flex flex-col gap-2 pointer-events-none max-w-md">
+            <div className="flex flex-wrap gap-2 pointer-events-auto">
+              <LocateButton onPosition={onPosition} />
+              {savePoints && <OfflineSaveButton points={savePoints} template={TILES[basemap].url} />}
             </div>
-          )}
+            {nearest && (
+              <div className="pointer-events-auto"><NearestCard items={nearest} onSelect={selectCab} onClose={() => setNearest(null)} /></div>
+            )}
+            {!data && !loading && !nearest && (
+              <div className="pointer-events-auto glass rounded-2xl border border-slate-200 shadow-lg p-4 flex items-center gap-3 rise-in" data-testid="map-empty-hint">
+                <MapPinned className="w-8 h-8 text-[#dc2626] shrink-0" />
+                <p className="text-sm text-slate-700">ابحث عن رقم الكابينة او اضغط "موقعي" لعرض اقرب كابينة اليك.</p>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
