@@ -4,25 +4,28 @@
 
 @layer base {
   :root {
-    --background: 210 40% 98%;
-    --foreground: 222 47% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 200 96% 32%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 19% 35%;
-    --accent: 204 100% 97%;
-    --accent-foreground: 201 90% 27%;
-    --destructive: 0 74% 42%;
+    --background: 140 30% 3%;
+    --foreground: 130 30% 94%;
+    --card: 140 22% 6%;
+    --card-foreground: 130 30% 94%;
+    --popover: 140 22% 6%;
+    --popover-foreground: 130 30% 94%;
+    --primary: 111 100% 54%;
+    --primary-foreground: 130 80% 5%;
+    --secondary: 140 18% 10%;
+    --secondary-foreground: 130 30% 94%;
+    --muted: 140 18% 10%;
+    --muted-foreground: 135 10% 62%;
+    --accent: 125 60% 9%;
+    --accent-foreground: 111 100% 64%;
+    --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 200 96% 32%;
+    --border: 140 20% 14%;
+    --input: 140 20% 14%;
+    --ring: 111 100% 54%;
+    --neon: #39ff14;
+    --surface: #0d1410;
+    --bg-deep: #030604;
     --radius: 0.625rem;
     --c-cabinet: #dc2626;
     --c-pole: #2563eb;
@@ -34,6 +37,13 @@
   }
   * {
     @apply border-border;
+  }
+  html {
+    color-scheme: dark;
+  }
+  ::selection {
+    background: #39ff14;
+    color: #021a05;
   }
   html,
   body {
@@ -59,7 +69,8 @@
 }
 
 .glass {
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(8, 14, 10, 0.86);
+  border-color: rgba(57, 255, 20, 0.22);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -186,9 +197,52 @@
 }
 .leaflet-control-scale-line {
   font: 700 12px "Cairo", system-ui, sans-serif;
-  border-color: #0f172a;
-  background: rgba(255, 255, 255, 0.85);
+  border-color: #39ff14;
+  color: #39ff14;
+  background: rgba(3, 6, 4, 0.85);
 }
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: #0d1410;
+  color: #f1f8f2;
+  border: 1px solid rgba(57, 255, 20, 0.3);
+}
+.leaflet-bar a {
+  background: #0d1410;
+  color: #39ff14;
+  border-color: #1c2a21;
+}
+.leaflet-control-attribution {
+  background: rgba(3, 6, 4, 0.7) !important;
+  color: #93a698;
+}
+.leaflet-control-attribution a { color: #5cff3d; }
+
+/* Neon theme surface remaps */
+.bg-white { background-color: var(--surface); }
+.hover\:bg-white:hover { background-color: #111a14; }
+.bg-\[\#0c2a43\] { background-color: var(--bg-deep); }
+header.bg-\[\#0c2a43\] { border-bottom: 1px solid rgba(57, 255, 20, 0.35); box-shadow: 0 0 18px rgba(57, 255, 20, 0.12); }
+.bg-\[\#0369a1\],
+.bg-\[\#0369a1\].text-white {
+  background-color: #39ff14;
+  color: #021a05;
+  box-shadow: 0 0 14px rgba(57, 255, 20, 0.45);
+}
+.border-\[\#0369a1\] { border-color: #39ff14; }
+.hover\:bg-\[\#075985\]:hover { background-color: #5cff3d; }
+.bg-\[\#0369a1\]:hover { box-shadow: 0 0 22px rgba(57, 255, 20, 0.7); }
+.bg-slate-900,
+.bg-slate-900.text-white {
+  background-color: #000;
+  color: #39ff14;
+  border: 1px solid rgba(57, 255, 20, 0.55);
+}
+.bg-slate-900\/90 { background-color: rgba(0, 0, 0, 0.9); color: #39ff14; }
+.hover\:bg-slate-700:hover { background-color: #0c2e12; }
+.text-\[\#b91c1c\] { color: #ff4d4d; }
+input, textarea, select { color: inherit; }
+.neon-glow { box-shadow: 0 0 16px rgba(57, 255, 20, 0.5); }
 .leaflet-popup-content {
   margin: 12px 14px;
   min-width: 250px;

@@ -36,7 +36,7 @@ export default function App() {
           <Gate />
         </AuthProvider>
       </BrowserRouter>
-      <Toaster position="top-center" dir="rtl" richColors />
+      <Toaster position="top-center" dir="rtl" richColors theme="dark" />
     </div>
   );
 }

@@ -8,11 +8,11 @@ const linkCls = (active) =>
 export function AdminBanner() {
   const { logout } = useAuth();
   return (
-    <div className="shrink-0 bg-amber-400 text-amber-950 px-3 py-1.5 flex items-center gap-2 z-[1100]" data-testid="admin-mode-banner">
+    <div className="shrink-0 bg-black text-neon border-b border-neon/50 px-3 py-1.5 flex items-center gap-2 z-[1100]" data-testid="admin-mode-banner">
       <ShieldCheck className="w-4 h-4 shrink-0" />
       <span className="text-sm font-bold">انت الآن بوضع المدير</span>
       <button onClick={logout} data-testid="admin-logout-btn"
-        className="ms-auto h-9 px-3 rounded-lg bg-amber-950 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-transform">
+        className="ms-auto h-9 px-3 rounded-lg bg-neon text-black text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-transform">
         <LogOut className="w-4 h-4" /> خروج من وضع المدير
       </button>
     </div>
