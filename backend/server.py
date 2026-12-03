@@ -6,7 +6,9 @@ import logging
 import math
 import os
 import re
+import tempfile
 import uuid
+import zipfile
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -589,23 +591,95 @@ async def create_item(layer: str, body: dict, request: Request):
     return await db[layer].find_one({"key": doc["key"]}, PROJ)
 
 
-@api.post("/gpkg/upload")
-async def gpkg_upload(file: UploadFile = File(...)):
-    if not (file.filename or "").lower().endswith(".gpkg"):
-        raise HTTPException(400, "يرجى رفع ملف GeoPackage بصيغة .gpkg فقط")
-    upload_id = uuid.uuid4().hex
-    data = await file.read()
-    if len(data) > 200 * 1024 * 1024:
-        raise HTTPException(413, "حجم الملف اكبر من 200 م.ب")
+MAX_UPLOAD = 500 * 1024 * 1024
+ZIP_CHUNK = 4 * 1024 * 1024
+
+
+async def cleanup_uploads():
     cutoff = (now() - timedelta(hours=2)).isoformat()
     async for old in gridfs.find({"metadata.at": {"$lt": cutoff}}):
         with suppress(Exception):
             await gridfs.delete(old._id)
+
+
+def upload_size(file: UploadFile) -> int:
+    file.file.seek(0, 2)
+    size = file.file.tell()
+    file.file.seek(0)
+    return size
+
+
+async def gpkg_layers_of(file_id) -> list[dict]:
+    stream = await gridfs.open_download_stream(file_id)
+    return await asyncio.to_thread(gpkg.list_layers, await stream.read())
+
+
+def zip_gpkg_entries(zf: zipfile.ZipFile):
+    entries = [i for i in zf.infolist() if not i.is_dir() and not i.filename.startswith("__MACOSX/")]
+    gpkgs = [i for i in entries if i.filename.lower().endswith(".gpkg") and not os.path.basename(i.filename).startswith("._")]
+    return entries, gpkgs
+
+
+async def run_unzip(job_id: str, zip_id, zip_name: str):
+    try:
+        with tempfile.TemporaryFile() as tmp:
+            await gridfs.download_to_stream(zip_id, tmp)
+            tmp.seek(0)
+            zf = zipfile.ZipFile(tmp)
+            entries, gpkgs = zip_gpkg_entries(zf)
+            if not gpkgs:
+                names = "، ".join(os.path.basename(i.filename) for i in entries[:40]) or "(فارغ)"
+                raise ValueError(f"هذا الـ ZIP لا يحتوي على ملف gpkg، يوجد بداخله: {names}")
+            total = sum(i.file_size for i in gpkgs)
+            await set_job(job_id, phase="extracting", total=total, message=f"فك الضغط: {len(gpkgs)} ملف gpkg")
+            done, files = 0, []
+            for info in gpkgs:
+                upload_id = uuid.uuid4().hex
+                name = os.path.basename(info.filename)
+                grid_in = gridfs.open_upload_stream(upload_id, metadata={"filename": name, "at": now().isoformat()})
+                with zf.open(info) as src:
+                    while chunk := await asyncio.to_thread(src.read, ZIP_CHUNK):
+                        await grid_in.write(chunk)
+                        done += len(chunk)
+                        await set_job(job_id, processed=done)
+                await grid_in.close()
+                try:
+                    layers = await gpkg_layers_of(grid_in._id)
+                except Exception as exc:
+                    layers, name = [], f"{name} (تعذرت قراءته: {exc})"
+                files.append({"upload_id": upload_id, "filename": name, "path": info.filename, "size": info.file_size, "layers": layers})
+        await set_job(job_id, status="done", phase="done", gpkg_files=files, ignored=len(entries) - len(gpkgs), message="")
+    except zipfile.BadZipFile:
+        await set_job(job_id, status="failed", phase="failed", message="ملف ZIP تالف او غير صالح")
+    except Exception as exc:
+        logger.exception("unzip failed")
+        await set_job(job_id, status="failed", phase="failed", message=str(exc))
+    finally:
+        with suppress(Exception):
+            await gridfs.delete(zip_id)
+
+
+@api.post("/gpkg/upload")
+async def gpkg_upload(file: UploadFile = File(...)):
+    fname = (file.filename or "").lower()
+    if not fname.endswith((".gpkg", ".zip")):
+        raise HTTPException(400, "يرجى رفع ملف GeoPackage بصيغة .gpkg او ملف .zip يحتويه")
+    if upload_size(file) > MAX_UPLOAD:
+        raise HTTPException(413, "حجم الملف اكبر من 500 م.ب")
+    await cleanup_uploads()
+    upload_id = uuid.uuid4().hex
+    meta = {"filename": file.filename, "at": now().isoformat()}
+    if fname.endswith(".zip"):
+        zip_id = await gridfs.upload_from_stream(upload_id, file.file, metadata=meta)
+        job_id = await new_job("unzip", "", file.filename)
+        spawn(run_unzip(job_id, zip_id, file.filename))
+        return {"zip": True, "job_id": job_id, "filename": file.filename}
+    data = await file.read()
     try:
         layers = await asyncio.to_thread(gpkg.list_layers, data)
     except Exception as exc:
         raise HTTPException(400, f"تعذر قراءة ملف GPKG: {exc}")
-    await gridfs.upload_from_stream(upload_id, data, metadata={"filename": file.filename, "at": now().isoformat()})
+    await gridfs.upload_from_stream(upload_id, data, metadata=meta)
     return {"upload_id": upload_id, "filename": file.filename, "layers": layers}
 
 

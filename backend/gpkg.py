@@ -7,6 +7,7 @@ import pyogrio
 warnings.filterwarnings("ignore", message=".*non conformant file extension")
 
 KINDS = ["poles", "fats", "handholes", "cabinets", "cables"]
+DEFAULT_CRS = 32638
 GUESS = [
     ("cables", r"cable|كيبل|كابل|route|duct"),
     ("fats", r"fat|fdb|splitter"),
@@ -153,8 +154,10 @@ def read_layer(path: str, layer: str, kind: str) -> list[dict]:
     gdf = pyogrio.read_dataframe(path, layer=layer)
     if gdf.crs is None:
         minx, miny, maxx, maxy = gdf.total_bounds
-        if not (-180 <= minx <= 180 and -90 <= miny <= 90 and -180 <= maxx <= 180 and -90 <= maxy <= 90):
-            raise ValueError(f"الطبقة {layer} بدون نظام احداثيات ولا يمكن تحويلها")
+        lonlat = -180 <= minx <= 180 and -90 <= miny <= 90 and -180 <= maxx <= 180 and -90 <= maxy <= 90
+        gdf = gdf.set_crs(4326 if lonlat else DEFAULT_CRS, allow_override=True)
+        if not lonlat:
+            gdf = gdf.to_crs(4326)
     elif gdf.crs.to_epsg() != 4326:
         gdf = gdf.to_crs(4326)
     cols = [c for c in gdf.columns if c != gdf.geometry.name]
