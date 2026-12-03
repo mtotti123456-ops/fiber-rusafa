@@ -1,0 +1,107 @@
+{
+  "name": "شبكة الرصافة للألياف الضوئية (Rusafa Fiber Ops)",
+  "description": "نظام إدارة وملاحة كبائن وعناصر الألياف الضوئية الميدانية في الرصافة، بغداد. لمشرفي وفرق الصيانة الميدانية على الهواتف والأجهزة اللوحية.",
+  "build_now": "Choose the smallest useful set of features from the user's scope that delivers the fastest aha moment through a complete core workflow, honoring explicit user priorities.",
+  "tokens": {
+    "colors": {
+      "primary": "#0369a1",
+      "on-primary": "#ffffff",
+      "primary-container": "#f0f9ff",
+      "on-primary-container": "#075985",
+      "background": "#f8fafc",
+      "surface": "#ffffff",
+      "surface-container": "#f1f5f9",
+      "on-surface": "#0f172a",
+      "on-surface-variant": "#475569",
+      "outline": "#64748b",
+      "outline-variant": "#e2e8f0",
+      "error": "#b91c1c",
+      "on-error": "#ffffff",
+      "error-container": "#fef2f2",
+      "on-error-container": "#991b1b",
+      "success-container": "#f0fdf4",
+      "on-success-container": "#166534",
+      "warning-container": "#fffbeb",
+      "on-warning-container": "#92400e",
+      "info-container": "#f0f9ff",
+      "on-info-container": "#075985",
+      "chart-1": "#dc2626",
+      "chart-2": "#2563eb",
+      "chart-3": "#16a34a",
+      "chart-4": "#ea580c"
+    },
+    "typography": {
+      "headline-lg": {"fontFamily": "Cairo, system-ui, sans-serif", "fontSize": "22px", "fontWeight": 600, "lineHeight": 1.3},
+      "headline-md": {"fontFamily": "Cairo, system-ui, sans-serif", "fontSize": "17px", "fontWeight": 600, "lineHeight": 1.35},
+      "body-md": {"fontFamily": "Cairo, system-ui, sans-serif", "fontSize": "14px", "fontWeight": 400, "lineHeight": 1.5},
+      "label-lg": {"fontFamily": "Cairo, system-ui, sans-serif", "fontSize": "14px", "fontWeight": 600, "lineHeight": 1.4},
+      "label-md": {"fontFamily": "Cairo, system-ui, sans-serif", "fontSize": "12px", "fontWeight": 500, "lineHeight": 1.4},
+      "number-lg": {"fontFamily": "Cairo, system-ui, sans-serif", "fontSize": "24px", "fontWeight": 700, "lineHeight": 1.2, "fontFeature": "tnum"}
+    },
+    "rounded": {"sm": "6px", "md": "10px", "lg": "14px", "full": "9999px"},
+    "spacing": {"base": "4px", "sm": "8px", "md": "16px", "lg": "24px", "xl": "32px", "control": "44px", "row": "48px", "content-max": "1280px"},
+    "components": {
+      "button-primary": {"backgroundColor": "{colors.primary}", "textColor": "{colors.on-primary}", "rounded": "{rounded.md}", "height": "{spacing.control}"},
+      "button-secondary": {"backgroundColor": "{colors.surface}", "textColor": "{colors.on-surface}", "rounded": "{rounded.md}", "height": "{spacing.control}"},
+      "input": {"backgroundColor": "{colors.surface}", "textColor": "{colors.on-surface}", "rounded": "{rounded.md}", "height": "{spacing.control}"},
+      "nav-item-active": {"backgroundColor": "{colors.primary-container}", "textColor": "{colors.on-primary-container}", "rounded": "{rounded.md}"},
+      "table-header": {"backgroundColor": "{colors.surface-container}", "textColor": "{colors.on-surface-variant}", "height": "40px"},
+      "table-row": {"backgroundColor": "{colors.surface}", "textColor": "{colors.on-surface}", "height": "{spacing.row}"},
+      "badge-status": {"backgroundColor": "{colors.success-container}", "textColor": "{colors.on-success-container}", "rounded": "{rounded.full}"}
+    }
+  },
+  "guidelines": {
+    "overview": [
+      "Category: telecommunications / utility ops; sub-category: fiber optic passive infrastructure field management (Baghdad - Rusafa district).",
+      "Users and usage: Telecom field technicians and network supervisors on mobile browsers standing under sunlight or in service vehicles, locating and routing to cabinets, poles, FAT boxes, and handholes; admins managing data imports and audits on mobile/desktop.",
+      "What suits it: Arabic RTL default layout, large minimum 44px tap targets, high contrast map icons, instant Waze/Google Maps deep-links, bottom-sheet inspector for field ergonomics.",
+      "Concept: Cadastral Telecom Blueprint - clear spatial hierarchy with dedicated color-coded telecom assets (Red Cabinets, Blue Poles, Green Active FATs / Grey Inactive FATs, Orange Handholes) joined by topological fiber link lines.",
+      "User choices: Explicit asset colors respected (Cabinets: #dc2626, Poles: #2563eb, FAT: #16a34a active & #64748b inactive, Handholes: #ea580c); explicit navigation buttons (Waze #0284c7 light-blue, Google Maps #16a34a emerald green); strict PIN security (bcrypt + JWT httpOnly, 5 failed locks 15m); mobile-first Arabic RTL Leaflet app.",
+      "This design is deliberate: its fonts, colours, flat surfaces, spacing and calm motion take precedence over generic visual defaults."
+    ],
+    "colors": [
+      "Brand primary #0369a1 (Deep Baghdad Telemetry Blue) paired with Slate cool-neutral greys (#f8fafc to #0f172a).",
+      "Network Assets: Cabinet #dc2626 (Red marker with server icon), Pole #2563eb (Blue marker with pole/antenna icon), FAT Box #16a34a (Green for Active) and #64748b (Slate-grey for Inactive), Handhole #ea580c (Amber-orange marker with manhole/ground icon). Connecting lines use #0284c7 with 2px dashed pattern.",
+      "Navigation Actions: Waze button #0ea5e9 (#0284c7 text/border on mobile), Google Maps button #16a34a with white text.",
+      "Statuses: نشط Active (success-container / #166534), غير نشط In-Active (surface-container / #475569), معزول Orphaned (warning-container / #92400e), مقفل Locked (error-container / #991b1b)."
+    ],
+    "typography": [
+      "Cairo from Google Fonts (Arabic script with strong vertical legibility for technical IDs, numerals, and Baghdad street landmarks) at weights 400, 500, 600, and 700.",
+      "Cabinet IDs (e.g. FBG1900) and element serials formatted in bold Latin uppercase with Arabic context labels. Coordinates formatted in 5 decimal digits with tabular figures for GIS accuracy."
+    ],
+    "layout": [
+      "Mobile-first full viewport (100dvh). Top floating navigation bar with PIN status, search autocomplete input, Street/Satellite switcher, and Layer toggles bar.",
+      "Map occupies primary viewport. Bottom sheet drawer expands on cabinet selection showing counts summary chips (أعمدة، كبائن، علب FAT، غرف تفتيش) and scrollable item rows with immediate Waze / Google Maps launch buttons.",
+      "Desktop layout (>=1024px) docks the elements list and audit panel on the right sidebar in Arabic RTL, keeping Leaflet full height on the left."
+    ],
+    "elevation_and_depth": [
+      "Flat UI with 1px border (#e2e8f0) and subtle backdrop-blur (12px) for floating map controls and bottom drawer to keep GPS map visible underneath."
+    ],
+    "shapes": [
+      "10px corners for search input, bottom sheet cards, and action pills; 9999px full-rounded for marker icons and navigation buttons."
+    ],
+    "components": [
+      "States: High-contrast active states for layer pills; 44px minimum touch targets on mobile for gloved or outdoor hand use; tactile active states.",
+      "Search Bar: Top floating card with instantaneous case/space-insensitive autocomplete dropdown matching cabinet IDs (e.g. 'fbg 1900' -> 'FBG1900 - الرصافة شارع فلسطين') with quick selection.",
+      "Navigation Dual Buttons: Stacked or side-by-side pair: 'الذهاب عبر Waze' (light blue badge with Waze icon) and 'الذهاب عبر Google Maps' (emerald green badge with Google Maps icon) opening 'https://waze.com/ul?ll=lat,lng&navigate=yes' and 'https://www.google.com/maps/dir/?api=1&destination=lat,lng'.",
+      "Bottom Sheet / Element Drawer: Shows Cabinet ID header, total elements count badge, category chips (الكل، علب FAT، أعمدة، غرف تفتيش), and card list with direct distance/coords and navigation buttons.",
+      "Admin Panel: Tabbed management interface for Import (CSV/GeoJSON/Excel batch progress bar with added/updated/errors tally), Elements CRUD table with filter by cab_id, Orphan Elements detection report, GeoJSON/CSV layer export, Database Backup & Restore, Audit Logs, and PIN change form.",
+      "PIN Lockout Screen: Minimalist dial-pad + input modal showing security countdown lock timer if 5 incorrect attempts occur."
+    ],
+    "dos_and_donts": [
+      "Do: Ensure dir='rtl' on all root views; ensure Leaflet zoom controls and layer toggles don't overlap Arabic search bar; preserve exact asset colors (Red, Blue, Green, Grey, Orange); provide immediate GPS routing buttons for every marker.",
+      "Don't: Never hide navigation buttons behind multi-level submenus; don't use Latin-only font fallbacks that degrade Arabic Cairo legibility; don't reload Leaflet map on filter change (use reactive layer groups)."
+    ]
+  },
+  "screens": [
+    "In build order; screen 1 is what the main user sees after signing in.",
+    "1. `/login` شاشة قفل رمز PIN: technician PIN authentication modal with 4-6 digit numeric keypad, rate-limit lock indicator (15 mins on 5 failures), and secure session setup; main action 'تسجيل الدخول'.",
+    "2. `/` خريطة شبكة الرصافة الرئيسية: interactive Leaflet map (Street/Satellite) with floating top search autocomplete (FBG1900), layer switches, active/inactive FAT toggle, selected cabinet focus with colored topological lines, and bottom drawer with element list & dual Waze/Google Maps routing buttons; main action 'تحديد الكابينة والملاحة'.",
+    "3. `/cabinet/:id` تفاصيل الكابينة والعناصر: dedicated cabinet inspection page showing technical specifications, element counts (أعمدة، FAT، غرف تفتيش), connection topology, status switcher, and direct routing; main action 'تعديل بيانات الكابينة'.",
+    "4. `/admin` لوحة إدارة البنية التحتية: admin hub featuring 6 operational tabs: استيراد ملفات (Batch CSV/GeoJSON/Excel with live progress bar and counts), إدارة العناصر (CRUD table with filters), تقرير العناصر المعزولة (Orphans detector), تصدير البيانات (GeoJSON/CSV exports), النسخ الاحتياطي والاستعادة (Backup/Restore), وسجل العمليات وتغيير PIN; main action 'استيراد البيانات'."
+  ],
+  "first_run": [
+    "Demo data: 5 verified sample cabinets in Rusafa, Baghdad (FBG1900 شارع فلسطين, FBG1901 زيونة, FBG1902 الكرادة الشرقية, FBG1903 شارع المغرب - الأعظمية, FBG1904 بور سعيد - الوزيرية) with 28 linked elements: 12 FAT boxes (active/inactive), 10 distribution poles, and 6 underground handholes, with realistic Baghdad lat/lng coordinates.",
+    "The sign-in page displays the telecom badge, Arabic instruction 'أدخل رمز PIN لتسجيل الدخول إلى شبكة كبائن الرصافة', and a secure pin input."
+  ]
+}

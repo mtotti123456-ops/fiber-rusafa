@@ -1,116 +1,590 @@
 import asyncio
-from contextlib import suppress
-from fastapi import FastAPI, APIRouter, Query
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-from pymongo import ASCENDING, DESCENDING, IndexModel
-import os
+import csv
+import io
+import json
 import logging
-from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+import math
+import os
+import re
 import uuid
-from datetime import datetime, timezone
+from contextlib import suppress
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
+import bcrypt
+import jwt
+import pandas as pd
+from dotenv import load_dotenv
+from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import RedirectResponse, StreamingResponse
+from motor.motor_asyncio import AsyncIOMotorClient
+from pydantic import BaseModel
+from pymongo import ASCENDING, DESCENDING, IndexModel, InsertOne, UpdateOne
+from starlette.middleware.cors import CORSMiddleware
 
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
+load_dotenv(ROOT_DIR / ".env")
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+client = AsyncIOMotorClient(os.environ["MONGO_URL"])
+db = client[os.environ["DB_NAME"]]
+JWT_SECRET = os.environ["JWT_SECRET"]
+ADMIN_PIN = os.environ["ADMIN_PIN"]
+COOKIE = "fiber_session"
+SESSION_HOURS = 8
+MAX_ATTEMPTS = 5
+LOCK_MINUTES = 15
+BATCH = 1000
+LAT_RANGE = (33.0, 33.6)
+LNG_RANGE = (44.2, 44.6)
 
-# One entry per collection: every field a route filters, sorts or dedupes on. Add the index in the same edit as the query.
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+logger = logging.getLogger(__name__)
+
+LAYERS = {
+    "cabinets": {"id": "cab_id", "fields": ["cab_id", "name", "lat", "lng", "slots", "ring", "install_status", "activation", "province", "notes"]},
+    "poles": {"id": "pole_id", "fields": ["pole_id", "pole_no", "lat", "lng", "cab_id", "status", "province"]},
+    "fats": {"id": "fat_id", "fields": ["fat_id", "fat_no", "lat", "lng", "cab_id", "slot", "port", "pole_no", "status", "fat_type"]},
+    "handholes": {"id": "hole_id", "fields": ["hole_id", "hole_no", "lat", "lng", "cab_id", "type", "subtype", "material"]},
+}
+ELEMENT_LAYERS = ["poles", "fats", "handholes"]
+ALIASES = {"latitude": "lat", "y": "lat", "longitude": "lng", "lon": "lng", "long": "lng", "x": "lng"}
+
 INDEXES: dict[str, list[IndexModel]] = {
-    "status_checks": [
-        IndexModel([("id", ASCENDING)], name="id", unique=True),
-        IndexModel([("timestamp", DESCENDING)], name="timestamp_desc"),
-    ],
+    **{
+        layer: [
+            IndexModel([("key", ASCENDING)], name="key", unique=True),
+            IndexModel([("cab_id", ASCENDING)], name="cab_id"),
+            IndexModel([("cab_key", ASCENDING)], name="cab_key"),
+        ]
+        for layer in LAYERS
+    },
+    "logs": [IndexModel([("at", DESCENDING)], name="at_desc")],
+    "login_attempts": [IndexModel([("ip", ASCENDING)], name="ip", unique=True)],
+    "jobs": [IndexModel([("id", ASCENDING)], name="id", unique=True)],
 }
 
 
 async def ensure_indexes() -> None:
     for collection, models in INDEXES.items():
-        for model in models:  # one at a time so a bad spec skips only itself
+        for model in models:
             try:
                 await db[collection].create_indexes([model])
-            except Exception as exc:  # never block boot on an index; the log line names what to fix
-                logging.getLogger(__name__).error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
+            except Exception as exc:
+                logger.error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
 
-# Create the main app without a prefix
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def norm_key(v) -> str:
+    return re.sub(r"\s+", "", str(v or "")).upper()
+
+
+def client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for")
+    return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
+
+
+async def add_log(action: str, layer: str = "", item_id: str = "", details: str = "", ip: str = ""):
+    await db.logs.insert_one({"id": str(uuid.uuid4()), "action": action, "layer": layer, "item_id": item_id,
+                              "details": details, "ip": ip, "at": now().isoformat()})
+
+
+# ---------- Auth ----------
+async def get_settings() -> dict:
+    return await db.settings.find_one({"_id": "admin"}) or {}
+
+
+async def seed_admin():
+    if not await db.settings.find_one({"_id": "admin"}):
+        pin_hash = bcrypt.hashpw(ADMIN_PIN.encode(), bcrypt.gensalt()).decode()
+        await db.settings.insert_one({"_id": "admin", "pin_hash": pin_hash, "pv": 1})
+
+
+def issue_cookie(response: Response, pv: int):
+    exp = now() + timedelta(hours=SESSION_HOURS)
+    token = jwt.encode({"sub": "admin", "pv": pv, "exp": exp}, JWT_SECRET, algorithm="HS256")
+    response.set_cookie(COOKIE, token, httponly=True, secure=True, samesite="lax", max_age=SESSION_HOURS * 3600, path="/")
+
+
+async def require_auth(request: Request):
+    token = request.cookies.get(COOKIE)
+    if not token:
+        raise HTTPException(401, "غير مصرح")
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        raise HTTPException(401, "غير مصرح")
+    settings = await get_settings()
+    if payload.get("sub") != "admin" or payload.get("pv") != settings.get("pv"):
+        raise HTTPException(401, "غير مصرح")
+    return payload
+
+
+class LoginIn(BaseModel):
+    pin: str
+
+
+class ChangePinIn(BaseModel):
+    current_pin: str
+    new_pin: str
+
+
+auth_router = APIRouter(prefix="/api/auth")
+
+
+@auth_router.post("/login")
+async def login(body: LoginIn, request: Request, response: Response):
+    ip = client_ip(request)
+    att = await db.login_attempts.find_one({"ip": ip}) or {}
+    locked_until = att.get("locked_until")
+    if locked_until and datetime.fromisoformat(locked_until) > now():
+        secs = int((datetime.fromisoformat(locked_until) - now()).total_seconds())
+        raise HTTPException(429, {"message": "تم قفل الدخول مؤقتاً بسبب كثرة المحاولات", "retry_after": secs})
+    settings = await get_settings()
+    if not bcrypt.checkpw(body.pin.encode(), settings["pin_hash"].encode()):
+        count = (0 if locked_until else att.get("count", 0)) + 1
+        upd = {"count": count, "locked_until": None}
+        if count >= MAX_ATTEMPTS:
+            upd = {"count": 0, "locked_until": (now() + timedelta(minutes=LOCK_MINUTES)).isoformat()}
+            await add_log("login_locked", details=f"قفل الدخول {LOCK_MINUTES} دقيقة", ip=ip)
+        await db.login_attempts.update_one({"ip": ip}, {"$set": upd}, upsert=True)
+        if count >= MAX_ATTEMPTS:
+            raise HTTPException(429, {"message": "تم قفل الدخول مؤقتاً بسبب كثرة المحاولات", "retry_after": LOCK_MINUTES * 60})
+        raise HTTPException(401, {"message": "الرمز غير صحيح", "remaining": MAX_ATTEMPTS - count})
+    await db.login_attempts.delete_one({"ip": ip})
+    issue_cookie(response, settings["pv"])
+    await add_log("login", details="تسجيل دخول ناجح", ip=ip)
+    return {"ok": True}
+
+
+@auth_router.get("/me")
+async def me(_=Depends(require_auth)):
+    return {"ok": True, "role": "admin"}
+
+
+@auth_router.post("/logout")
+async def logout(response: Response):
+    response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    return {"ok": True}
+
+
+@auth_router.post("/change-pin")
+async def change_pin(body: ChangePinIn, request: Request, response: Response, _=Depends(require_auth)):
+    settings = await get_settings()
+    if not bcrypt.checkpw(body.current_pin.encode(), settings["pin_hash"].encode()):
+        raise HTTPException(400, "الرمز الحالي غير صحيح")
+    if not re.fullmatch(r"\S{4,32}", body.new_pin):
+        raise HTTPException(400, "الرمز الجديد يجب ان يكون من 4 الى 32 حرف بدون مسافات")
+    pv = settings["pv"] + 1
+    pin_hash = bcrypt.hashpw(body.new_pin.encode(), bcrypt.gensalt()).decode()
+    await db.settings.update_one({"_id": "admin"}, {"$set": {"pin_hash": pin_hash, "pv": pv}})
+    issue_cookie(response, pv)
+    await add_log("change_pin", details="تم تغيير رمز المدير", ip=client_ip(request))
+    return {"ok": True}
+
+
+# ---------- Data helpers ----------
+def build_doc(layer: str, raw: dict):
+    cfg = LAYERS[layer]
+    doc = {}
+    for f in cfg["fields"]:
+        if f in ("lat", "lng"):
+            continue
+        v = raw.get(f, "")
+        doc[f] = "" if v is None or (isinstance(v, float) and math.isnan(v)) else str(v).strip()
+    if not doc[cfg["id"]]:
+        return None, "error", f"المعرف {cfg['id']} فارغ"
+    try:
+        lat, lng = float(str(raw.get("lat", "")).strip()), float(str(raw.get("lng", "")).strip())
+    except ValueError:
+        return None, "coords", "احداثيات غير صالحة"
+    if not (LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LNG_RANGE[0] <= lng <= LNG_RANGE[1]):
+        return None, "coords", "احداثيات خارج نطاق الرصافة"
+    doc.update(lat=lat, lng=lng, key=norm_key(doc[cfg["id"]]), cab_key=norm_key(doc.get("cab_id", "")))
+    return doc, None, None
+
+
+def normalize_columns(row: dict) -> dict:
+    out = {}
+    for k, v in row.items():
+        nk = re.sub(r"[\s\-]+", "_", str(k).strip().lower())
+        out[ALIASES.get(nk, nk)] = v
+    return out
+
+
+def parse_file(name: str, data: bytes) -> list[dict]:
+    ext = name.lower().rsplit(".", 1)[-1]
+    if ext in ("geojson", "json"):
+        gj = json.loads(data.decode("utf-8-sig"))
+        feats = gj.get("features", []) if isinstance(gj, dict) else gj
+        rows = []
+        for ft in feats:
+            p = normalize_columns(dict(ft.get("properties") or {}))
+            g = ft.get("geometry") or {}
+            if g.get("type") == "Point" and g.get("coordinates"):
+                if p.get("lng") in (None, ""):
+                    p["lng"] = g["coordinates"][0]
+                if p.get("lat") in (None, ""):
+                    p["lat"] = g["coordinates"][1]
+            rows.append(p)
+        return rows
+    if ext == "xlsx":
+        df = pd.read_excel(io.BytesIO(data), dtype=str, keep_default_na=False)
+    elif ext == "csv":
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = data.decode("cp1256")
+        df = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False)
+    else:
+        raise ValueError("صيغة غير مدعومة، استخدم CSV او GeoJSON او Excel xlsx")
+    return [normalize_columns(r) for r in df.to_dict("records")]
+
+
+def clean_rows(layer: str, rows: list[dict]):
+    stats = {"errors": 0, "invalid_coords": 0, "duplicates": 0}
+    samples, valid, seen, seen_pair = [], [], set(), set()
+    for i, raw in enumerate(rows):
+        doc, kind, msg = build_doc(layer, raw)
+        if kind:
+            stats["errors" if kind == "error" else "invalid_coords"] += 1
+            if len(samples) < 30:
+                samples.append({"row": i + 2, "error": msg})
+            continue
+        if doc["key"] in seen:
+            stats["duplicates"] += 1
+            continue
+        if layer == "fats" and doc["fat_no"]:
+            pair = (doc["cab_key"], norm_key(doc["fat_no"]))
+            if pair in seen_pair:
+                stats["duplicates"] += 1
+                continue
+            seen_pair.add(pair)
+        seen.add(doc["key"])
+        valid.append(doc)
+    return valid, stats, samples
+
+
+async def set_job(job_id: str, **fields):
+    await db.jobs.update_one({"id": job_id}, {"$set": fields})
+
+
+async def run_import(job_id: str, layer: str, filename: str, data: bytes, ip: str):
+    try:
+        rows = await asyncio.to_thread(parse_file, filename, data)
+        valid, stats, samples = await asyncio.to_thread(clean_rows, layer, rows)
+        await set_job(job_id, phase="writing", rows=len(rows), total=len(valid), samples=samples, **stats)
+        added = updated = 0
+        coll = db[layer]
+        for i in range(0, len(valid), BATCH):
+            ts = now().isoformat()
+            ops = [UpdateOne({"key": d["key"]}, {"$set": {**d, "updated_at": ts}, "$setOnInsert": {"created_at": ts}}, upsert=True)
+                   for d in valid[i:i + BATCH]]
+            res = await coll.bulk_write(ops, ordered=False)
+            added += res.upserted_count
+            updated += res.matched_count
+            await set_job(job_id, processed=min(i + BATCH, len(valid)), added=added, updated=updated)
+        await set_job(job_id, status="done", phase="done")
+        await add_log("import", layer, "", f"{filename}: اضيف {added}، تحدث {updated}، اخطاء {stats['errors']}، احداثيات مرفوضة {stats['invalid_coords']}، مكرر {stats['duplicates']}", ip)
+    except Exception as exc:
+        logger.exception("import failed")
+        await set_job(job_id, status="failed", phase="failed", message=str(exc))
+
+
+async def run_restore(job_id: str, data: bytes, ip: str):
+    try:
+        payload = json.loads(data.decode("utf-8-sig"))
+        if not isinstance(payload, dict) or not all(isinstance(payload.get(layer), list) for layer in LAYERS):
+            raise ValueError("ملف النسخة الاحتياطية غير صالح")
+        prepared = {}
+        for layer in LAYERS:
+            prepared[layer] = (await asyncio.to_thread(clean_rows, layer, payload[layer]))[0]
+        total = sum(len(v) for v in prepared.values())
+        await set_job(job_id, phase="writing", total=total)
+        done = 0
+        for layer, docs in prepared.items():
+            await db[layer].delete_many({})
+            for i in range(0, len(docs), BATCH):
+                await db[layer].insert_many([dict(d) for d in docs[i:i + BATCH]], ordered=False)
+                done += len(docs[i:i + BATCH])
+                await set_job(job_id, processed=done, added=done)
+        await set_job(job_id, status="done", phase="done")
+        await add_log("restore", "", "", f"استرجاع نسخة احتياطية: {total} سجل", ip)
+    except Exception as exc:
+        logger.exception("restore failed")
+        await set_job(job_id, status="failed", phase="failed", message=str(exc))
+
+
+async def new_job(kind: str, layer: str, filename: str) -> str:
+    job_id = str(uuid.uuid4())
+    await db.jobs.insert_one({"id": job_id, "kind": kind, "layer": layer, "filename": filename, "status": "running",
+                              "phase": "parsing", "total": 0, "processed": 0, "added": 0, "updated": 0,
+                              "errors": 0, "invalid_coords": 0, "duplicates": 0, "samples": [], "created_at": now().isoformat()})
+    return job_id
+
+
+def check_layer(layer: str):
+    if layer not in LAYERS:
+        raise HTTPException(404, "طبقة غير معروفة")
+
+
+# ---------- Protected API ----------
+api = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
+PROJ = {"_id": 0}
+
+
+@api.get("/stats")
+async def stats():
+    return {layer: await db[layer].estimated_document_count() for layer in LAYERS}
+
+
+@api.get("/cabinets/search")
+async def search_cabinets(q: str = ""):
+    k = norm_key(q)
+    if not k:
+        return []
+    fields = {"_id": 0, "cab_id": 1, "name": 1, "lat": 1, "lng": 1, "key": 1}
+    res = await db.cabinets.find({"key": {"$regex": "^" + re.escape(k)}}, fields).sort("key", 1).limit(10).to_list(10)
+    if len(res) < 10:
+        more = await db.cabinets.find({"key": {"$regex": re.escape(k), "$nin": [r["key"] for r in res]}}, fields).limit(10 - len(res)).to_list(10)
+        res += more
+    return res
+
+
+@api.get("/cabinets/{cab_id}/full")
+async def cabinet_full(cab_id: str):
+    k = norm_key(cab_id)
+    cab = await db.cabinets.find_one({"key": k}, PROJ)
+    if not cab:
+        raise HTTPException(404, "الكابينة غير موجودة")
+    out = {"cabinet": cab}
+    for layer in ELEMENT_LAYERS:
+        out[layer] = await db[layer].find({"cab_key": k}, PROJ).sort("key", 1).to_list(5000)
+    return out
+
+
+@api.get("/layers/{layer}")
+async def list_layer(layer: str, q: str = "", page: int = Query(1, ge=1), limit: int = Query(50, ge=1, le=200)):
+    check_layer(layer)
+    filt = {}
+    if q.strip():
+        rx = {"$regex": "^" + re.escape(norm_key(q))}
+        filt = {"$or": [{"key": rx}, {"cab_key": rx}]}
+    total = await db[layer].count_documents(filt)
+    items = await db[layer].find(filt, PROJ).sort("key", 1).skip((page - 1) * limit).limit(limit).to_list(limit)
+    return {"total": total, "items": items, "page": page, "limit": limit}
+
+
+@api.post("/layers/{layer}")
+async def create_item(layer: str, body: dict, request: Request):
+    check_layer(layer)
+    doc, kind, msg = build_doc(layer, body)
+    if kind:
+        raise HTTPException(400, msg)
+    if await db[layer].find_one({"key": doc["key"]}):
+        raise HTTPException(409, "المعرف موجود مسبقاً")
+    ts = now().isoformat()
+    await db[layer].insert_one({**doc, "created_at": ts, "updated_at": ts})
+    await add_log("create", layer, doc[LAYERS[layer]["id"]], "اضافة عنصر", client_ip(request))
+    return await db[layer].find_one({"key": doc["key"]}, PROJ)
+
+
+@api.put("/layers/{layer}/{item_key}")
+async def update_item(layer: str, item_key: str, body: dict, request: Request):
+    check_layer(layer)
+    old = await db[layer].find_one({"key": norm_key(item_key)}, PROJ)
+    if not old:
+        raise HTTPException(404, "العنصر غير موجود")
+    doc, kind, msg = build_doc(layer, body)
+    if kind:
+        raise HTTPException(400, msg)
+    if doc["key"] != old["key"] and await db[layer].find_one({"key": doc["key"]}):
+        raise HTTPException(409, "المعرف موجود مسبقاً")
+    await db[layer].update_one({"key": old["key"]}, {"$set": {**doc, "updated_at": now().isoformat()}})
+    changes = [f"{f}: {old.get(f)} ← {doc.get(f)}" for f in LAYERS[layer]["fields"] if str(old.get(f)) != str(doc.get(f))]
+    await add_log("update", layer, doc[LAYERS[layer]["id"]], "، ".join(changes)[:1000] or "بدون تغيير", client_ip(request))
+    return await db[layer].find_one({"key": doc["key"]}, PROJ)
+
+
+@api.delete("/layers/{layer}/{item_key}")
+async def delete_item(layer: str, item_key: str, request: Request):
+    check_layer(layer)
+    old = await db[layer].find_one({"key": norm_key(item_key)}, PROJ)
+    if not old:
+        raise HTTPException(404, "العنصر غير موجود")
+    await db[layer].delete_one({"key": old["key"]})
+    await add_log("delete", layer, old[LAYERS[layer]["id"]], json.dumps({f: old.get(f) for f in LAYERS[layer]["fields"]}, ensure_ascii=False), client_ip(request))
+    return {"ok": True}
+
+
+@api.post("/import/{layer}")
+async def import_layer(layer: str, request: Request, file: UploadFile = File(...)):
+    check_layer(layer)
+    data = await file.read()
+    job_id = await new_job("import", layer, file.filename)
+    asyncio.create_task(run_import(job_id, layer, file.filename, data, client_ip(request)))
+    return {"job_id": job_id}
+
+
+@api.get("/jobs/{job_id}")
+async def get_job(job_id: str):
+    job = await db.jobs.find_one({"id": job_id}, PROJ)
+    if not job:
+        raise HTTPException(404, "غير موجود")
+    return job
+
+
+def _csv_line(values) -> str:
+    buf = io.StringIO()
+    csv.writer(buf).writerow(values)
+    return buf.getvalue()
+
+
+@api.get("/export/{layer}")
+async def export_layer(layer: str, format: str = "csv"):
+    check_layer(layer)
+    fields = LAYERS[layer]["fields"]
+    cursor = db[layer].find({}, PROJ).sort("key", 1)
+
+    async def gen_csv():
+        yield "\ufeff" + _csv_line(fields)
+        async for d in cursor:
+            yield _csv_line([d.get(f, "") for f in fields])
+
+    async def gen_geojson():
+        yield '{"type":"FeatureCollection","features":['
+        first = True
+        async for d in cursor:
+            props = {f: d.get(f, "") for f in fields if f not in ("lat", "lng")}
+            feat = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [d["lng"], d["lat"]]}, "properties": props}
+            yield ("" if first else ",") + json.dumps(feat, ensure_ascii=False)
+            first = False
+        yield "]}"
+
+    if format == "geojson":
+        return StreamingResponse(gen_geojson(), media_type="application/geo+json",
+                                 headers={"Content-Disposition": f'attachment; filename="{layer}.geojson"'})
+    return StreamingResponse(gen_csv(), media_type="text/csv; charset=utf-8",
+                             headers={"Content-Disposition": f'attachment; filename="{layer}.csv"'})
+
+
+@api.get("/orphans")
+async def orphans(limit: int = Query(300, ge=1, le=2000)):
+    cab_keys = await db.cabinets.distinct("key")
+    out = {}
+    for layer in ELEMENT_LAYERS:
+        filt = {"cab_key": {"$nin": cab_keys}}
+        out[layer] = {"count": await db[layer].count_documents(filt),
+                      "items": await db[layer].find(filt, PROJ).sort("cab_key", 1).limit(limit).to_list(limit)}
+    return out
+
+
+@api.get("/backup")
+async def backup(request: Request):
+    await add_log("backup", details="تحميل نسخة احتياطية", ip=client_ip(request))
+
+    async def gen():
+        yield '{"version":1,"created_at":' + json.dumps(now().isoformat())
+        for layer in LAYERS:
+            yield f',"{layer}":['
+            first = True
+            async for d in db[layer].find({}, PROJ):
+                yield ("" if first else ",") + json.dumps({f: d.get(f, "") for f in LAYERS[layer]["fields"]}, ensure_ascii=False)
+                first = False
+            yield "]"
+        yield "}"
+
+    name = f"fiber_backup_{now().strftime('%Y%m%d_%H%M')}.json"
+    return StreamingResponse(gen(), media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@api.post("/restore")
+async def restore(request: Request, file: UploadFile = File(...)):
+    data = await file.read()
+    job_id = await new_job("restore", "", file.filename)
+    asyncio.create_task(run_restore(job_id, data, client_ip(request)))
+    return {"job_id": job_id}
+
+
+@api.get("/logs")
+async def get_logs(page: int = Query(1, ge=1), limit: int = Query(50, ge=1, le=200)):
+    total = await db.logs.count_documents({})
+    items = await db.logs.find({}, PROJ).sort("at", -1).skip((page - 1) * limit).limit(limit).to_list(limit)
+    return {"total": total, "items": items}
+
+
+# ---------- Seed ----------
+SEED_CABINETS = [
+    ("FBG1900", "شارع فلسطين", 33.3460, 44.4300),
+    ("FBG1901", "زيونة", 33.3240, 44.4700),
+    ("FBG1902", "الكرادة الشرقية", 33.3020, 44.4250),
+    ("FBG1903", "شارع المغرب - الاعظمية", 33.3700, 44.3800),
+    ("FBG1904", "الوزيرية", 33.3600, 44.3950),
+]
+
+
+async def seed_data():
+    if await db.settings.find_one({"_id": "seeded"}) or await db.cabinets.estimated_document_count():
+        return
+    ts = now().isoformat()
+    ops = {layer: [] for layer in LAYERS}
+    for ci, (cid, name, lat, lng) in enumerate(SEED_CABINETS):
+        ops["cabinets"].append({"cab_id": cid, "name": name, "lat": lat, "lng": lng, "slots": "16", "ring": f"R{ci + 1}",
+                                "install_status": "Installed", "activation": "Active", "province": "Rusafa", "notes": "بيانات تجريبية"})
+        for j in range(3):
+            ops["poles"].append({"pole_id": f"{cid}-P{j + 1}", "pole_no": f"P{j + 1}", "lat": lat + 0.0012 * (j + 1), "lng": lng - 0.0009 * (j + 1),
+                                 "cab_id": cid, "status": "Good", "province": "Rusafa"})
+        for j in range(4):
+            ops["fats"].append({"fat_id": f"{cid}-F{j + 1}", "fat_no": f"F{j + 1}", "lat": lat - 0.0011 * (j + 1), "lng": lng + 0.0008 * (j + 1) - 0.0015 * (j % 2),
+                                "cab_id": cid, "slot": str(j // 2 + 1), "port": str(j + 1), "pole_no": f"P{j % 3 + 1}",
+                                "status": "In-Active" if j == 3 else "Active", "fat_type": "16 Port"})
+        for j in range(2):
+            ops["handholes"].append({"hole_id": f"{cid}-H{j + 1}", "hole_no": f"H{j + 1}", "lat": lat + 0.0007 * (j + 1), "lng": lng + 0.0014 * (j + 1),
+                                     "cab_id": cid, "type": "Handhole", "subtype": "Type A", "material": "Concrete"})
+    for layer, rows in ops.items():
+        docs = [{**build_doc(layer, r)[0], "created_at": ts, "updated_at": ts} for r in rows]
+        await db[layer].bulk_write([InsertOne(d) for d in docs])
+    await db.settings.insert_one({"_id": "seeded", "at": ts})
+
+
+# ---------- App ----------
 app = FastAPI()
 
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
+
+@app.middleware("http")
+async def https_only(request: Request, call_next):
+    if request.headers.get("x-forwarded-proto") == "http":
+        return RedirectResponse(str(request.url.replace(scheme="https")), status_code=301)
+    response = await call_next(request)
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-
-class StatusCheckCreate(BaseModel):
-    client_name: str
-
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
-
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
-
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks(limit: int = Query(20, ge=1, le=100)):
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
-
-# Include the router in the main app
-app.include_router(api_router)
+app.include_router(auth_router)
+app.include_router(api)
 
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 @app.on_event("startup")
-async def start_index_build():
-    app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+async def startup():
+    await seed_admin()
+    await seed_data()
+    app.state.index_task = asyncio.create_task(ensure_indexes())
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
-    app.state.index_task.cancel()  # stop a build still running before its client closes
+    app.state.index_task.cancel()
     with suppress(asyncio.CancelledError):
         await app.state.index_task
     client.close()
