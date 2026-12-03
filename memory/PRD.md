@@ -70,6 +70,7 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 ## Implemented (2026-12-03, live location)
 - "موقعي 📍" pill at top of map (LiveLocationButton in LocateButton.jsx): watchPosition live tracking, blue dot + accuracy circle, centers on user (zoom 16) on first fix, nearest cabinet card with distance (refetched when moved >50 m), tap again to stop. Replaced old bottom locate button on map page (measure overlay keeps its own). Self-tested with simulated GPS on mobile + desktop.
 - Walk arrow: blue arrow orbiting the blue dot, rotated by bearing to nearest cabinet (TargetArrow in MapView). Auto-follow: while live, map pans to each new position keeping zoom (FollowMe). Both stop when tracking stops; arrow hides if nearest card closed.
+- Real-time tracking v2 (iteration_10 100%): LiveMe.jsx imperative marker with 900ms eased animation, heading arrow from GPS heading (speed>0.5) or movement bearing, short-way rotation; follow pans each update; follow-toggle-btn (icon-only on mobile), drag auto-pauses follow; watchPosition maximumAge 0. Target arrow to cabinet removed (replaced by walking-direction arrow).
 
 ## Backlog
 - P1: stream large project zips instead of in-memory (500MB zip / 1GB gpkg memory)

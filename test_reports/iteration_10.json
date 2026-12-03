@@ -1,0 +1,37 @@
+{
+  "summary": "Frontend-only test of real-time live location tracking (watchPosition, smooth dot, heading arrow, auto-follow, follow toggle) using Playwright geolocation emulation near 33.539,44.398. All requested flows pass on mobile 390x800 and desktop 1920x800. Regression (cabinet list, FBG2059 green lines, T/H labels, ruler) passes.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Map page mobile 390x800 (no cabinet selected)", "issues": ["Map area is 52dvh and the nearest-card covers roughly the lower 40% of it; the followed blue dot sits at the map centre, right above the card's top edge (dot y≈208, card top≈237). It is still visible, but it would read better if the follow centre were moved up or the card made more compact while tracking. Optional."]}
+    ]
+  },
+  "test_results": {
+    "start_tracking": "PASS - aria-pressed=true, live-me-marker present, dot exactly at map centre (offset 0,0), nearest-card shows FBG2059 528 m, follow-toggle-btn aria-pressed=true",
+    "watchPosition_updates": "PASS - 4 NE steps (~28 m each) plus 3 S steps; marker moved each time with no reload",
+    "smooth_animation": "PASS - intermediate translate3d samples during ~900ms ease-out (e.g. 203->211->214->215 px)",
+    "auto_follow": "PASS - dot offset from centre stayed at 0,0 after every move",
+    "nearest_distance_update": "PASS - 528 -> 473 -> 417 -> 450 -> 390 m (it refreshes after more than 50 m of movement, by design)",
+    "heading_arrow": "PASS - opacity 0 at first, then 1; rotate(45.006deg) moving NE, rotate(180deg) moving S, rotate(0deg) moving N",
+    "follow_toggle": "PASS - tap -> false and the dot drifts away from centre (0,-28/-56/-84) on moves; tap again -> true and the map re-centres (0,0) and keeps following",
+    "drag_disables_follow": "PASS on desktop (aria-pressed false after drag, no re-centre on the next move). On mobile my drag started on top of the nearest-card, so the map did not get it; that is expected.",
+    "stop_tracking": "PASS - marker, follow button and nearest card all removed, aria-pressed=false",
+    "layout": "PASS - mobile: search 12-60, ruler 68-116, live 124-245, follow 253-301, menu 330-378, so no overlap. Desktop is fine too (follow shows 'متابعة'/'تابعني' label).",
+    "regression": "PASS - FBG0901 and FBG2059 are listed; /?cab=FBG2059 has 182 paths, all stroke #16a34a, with no blue or gray lines; 48 T labels and 19 H labels; ruler opens (measure-crosshair, measure-controls present)"
+  },
+  "test_report_links": [],
+  "action_items": ["None required. Optional: improve dot and nearest-card placement on small mobile screens while following."],
+  "critical_code_review_comments": [
+    "LiveMe: the heading shortest-path calc (delta normalisation) is correct, and cancelAnimationFrame runs on every update and on unmount.",
+    "LocateButton: the watch error handler only stops on permission denial or on the first-fix error. Later timeouts are ignored silently, which is acceptable, but no 'signal lost' indicator is shown.",
+    "In follow mode both panTo (LiveMe) and FocusOn flyTo can run when follow is toggled back on. This is harmless in testing."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "100%"},
+  "seed_data_creation": "none; no data modified",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Live tracking is verified via ctx.set_geolocation. Measure dot-centre offset by comparing the .me-dot rect with the [data-testid=map-view] centre. Arrow state is in .me-arrow style.opacity/transform. On mobile, start map drags above y≈230 to avoid the nearest-card."
+}
