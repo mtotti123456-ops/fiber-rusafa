@@ -711,26 +711,30 @@ async def run_project(job_id: str, file_id, filename: str, ip: str):
         default_cab = gpkg.cab_from_text(filename)
         await step(15, "جاري قراءة الطبقات...")
         tasks = []
-        for gname, gdata in gpkgs:
+        for gi, (gname, gdata) in enumerate(gpkgs):
             try:
                 layers = await asyncio.to_thread(gpkg.list_layers, gdata)
             except Exception:
                 warnings.append(f"صار خطأ بملف {gname}، جاري تخطيه واكمال الباقي")
                 continue
             kinds = gpkg.auto_kinds(layers)
-            tasks += [(gdata, name, kind) for name, kind in kinds.items() if kind != "skip"]
-        prepared, layers_report = [], []
-        for i, (gdata, lname, kind) in enumerate(tasks):
+            tag = f"G{gi + 1}-" if len(gpkgs) > 1 else ""
+            tasks += [(gdata, name, kind, tag) for name, kind in kinds.items() if kind != "skip"]
+        prepared, layers_report, seen = [], [], set()
+        for i, (gdata, lname, kind, tag) in enumerate(tasks):
             await step(15 + int(35 * i / max(1, len(tasks))), f"جاري قراءة {KIND_AR[kind]}... ({lname})")
             try:
-                rows = await asyncio.to_thread(gpkg.read_layer, gdata, lname, kind, default_cab)
+                rows = await asyncio.to_thread(gpkg.read_layer, gdata, lname, kind, default_cab, tag)
                 valid, st, _ = clean_cables(rows) if kind == "cables" else await asyncio.to_thread(clean_rows, kind, rows)
             except Exception as exc:
                 logger.warning("project layer %s failed: %s", lname, exc)
                 warnings.append(f"صار خطأ بطبقة {lname}، جاري تخطيها واكمال الباقي")
                 continue
-            layers_report.append({"layer": lname, "kind": kind, "rows": len(rows), "kept": len(valid), **st})
-            prepared.append((kind, valid))
+            fresh = [d for d in valid if (kind, d["key"]) not in seen]
+            seen.update((kind, d["key"]) for d in fresh)
+            st["duplicates"] += len(valid) - len(fresh)
+            layers_report.append({"layer": lname, "kind": kind, "rows": len(rows), "kept": len(fresh), **st})
+            prepared.append((kind, fresh))
         boq_parts = []
         if boqs:
             await step(52, "جاري قراءة ملفات BOQ...")
@@ -760,6 +764,11 @@ async def run_project(job_id: str, file_id, filename: str, ip: str):
         dk = norm_key(default_cab)
         target = dk if dk and counts.get(dk) else (counts.most_common(1)[0][0] if counts else "")
         summary = {k: sum(1 for d in docs if d["cab_key"] == target) for k, docs in by_kind.items()}
+        if target:
+            for kind, docs in by_kind.items():
+                keep = [d["key"] for d in docs if d["cab_key"] == target]
+                await db[kind].delete_many({"cab_key": target, "key": {"$nin": keep}})
+            await refresh_counts([target])
         if target:
             await db.projects.update_one({"cab_key": target}, {"$set": {
                 "cab_key": target, "zip_name": filename, "boq": merge_boq(boq_parts), "layers": layers_report,

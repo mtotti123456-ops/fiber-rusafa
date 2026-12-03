@@ -116,7 +116,7 @@ def pick(props: dict, cands: list[str]) -> str:
     return ""
 
 
-def map_row(kind: str, props: dict, layer: str, fid: int, default_cab: str = "") -> dict:
+def map_row(kind: str, props: dict, layer: str, fid: int, default_cab: str = "", tag: str = "") -> dict:
     row = {f: pick(props, c) for f, c in ALIASES[kind].items()}
     cab = extract_cab(props, kind)
     if cab == "UNKNOWN" and default_cab:
@@ -126,7 +126,8 @@ def map_row(kind: str, props: dict, layer: str, fid: int, default_cab: str = "")
         row["name"] = row["name"] or cab
         return row
     idf = ID_FIELD[kind]
-    rid = row[idf] or f"{layer}-{fid}"
+    nof = NO_FIELD.get(kind)
+    rid = row[idf] or (row[nof] if nof and row[nof] else f"{tag}{layer}-{fid}")
     if cab != "UNKNOWN" and norm_cab(cab) not in norm_cab(rid):
         rid = f"{cab}-{rid}"
     row[idf] = rid
@@ -152,7 +153,7 @@ def _lines(geom):
     return [[[round(y, 7), round(x, 7)] for x, y, *_ in part.coords] for part in parts if part.geom_type == "LineString"]
 
 
-def read_layer(path, layer: str, kind: str, default_cab: str = "") -> list[dict]:
+def read_layer(path, layer: str, kind: str, default_cab: str = "", tag: str = "") -> list[dict]:
     gdf = pyogrio.read_dataframe(path, layer=layer)
     if gdf.crs is None:
         minx, miny, maxx, maxy = gdf.total_bounds
@@ -167,7 +168,7 @@ def read_layer(path, layer: str, kind: str, default_cab: str = "") -> list[dict]
     rows = []
     for fid, (rec, geom) in enumerate(zip(gdf[cols].to_dict("records"), gdf.geometry), start=1):
         props = {keys[k]: sval(v) for k, v in rec.items()}
-        row = map_row(kind, props, layer, fid, default_cab)
+        row = map_row(kind, props, layer, fid, default_cab, tag)
         if kind == "cables":
             row["lines"] = _lines(geom)
         else:

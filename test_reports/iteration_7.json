@@ -1,0 +1,41 @@
+{
+  "summary": "Tested the one-click project import on both backend and UI. Backend: all 9 tests in the new test_project_import.py pass. The visitor gets 401, a .csv gets 400, and the sample ZIP finishes as cabinet FBG7059 with summary {poles 12, fats 2, cables 1}, message 'تم' and pct 100. /full returns 12 poles numbered 1,2,4,7,8,9,16,18,20,22,23,24, inside Baghdad after the UTM 38N conversion. project.boq has 1250 m cable, 12 poles and 4 materials, with no _id. Re-importing the same ZIP still gives 12 poles. A gpkg with one unreadable layer (Bad_FAT) and a second junk .gpkg next to a good one both finish as done, with 'صار خطأ بطبقة/بملف ... جاري تخطيها/تخطيه' warnings. TEST_none.zip fails with a message listing BOQ.xlsx and Report.pdf, and a non-zip file gives 'ملف ZIP تالف'. UI: the import tab has only the big project-import-btn (no selects or CRS options). Picking the sample ZIP opens /?cab=FBG7059 on its own. The summary bar shows 12 عمود and 2 FAT, the map shows green triangles labelled 1..24 and a green cable line, the list is in numeric order, and the BOQ card shows 1,250 m, 12 and المواد (4). The no-gpkg error appears in project-progress-label and the page stays on /admin. Regression passes: visitor search plus clear, the Waze and Google links, and the ruler (two clicks gave 445 m, then close). Two real bugs: (1) when the ZIP has several gpkg files, their records overwrite each other; (2) layer warnings are never visible to the user.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/project/import (run_project, gpkg.map_row)", "issue": "Merging several gpkg files loses data. If no id field exists, the record id is '{layer}-{fid}' (e.g. FBG7055-Pole-1). Two gpkgs that both have a layer called 'Pole' therefore produce the same keys, and the second file's upsert overwrites the first. Reproduced: A.gpkg (poles 1,2,3) + B.gpkg (poles 10..13) -> job summary says poles 7, but the DB has 4 (only 10..13). The summary is also wrong because it counts rows before the upsert collision. Fix: make the generated id unique per file (gpkg name or index in the id/key), or build the id from pole_no ('No') when present, and remove duplicate keys across all prepared docs before saving.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/project/import", "issue": "Re-import only adds and updates records; it never removes old ones. If a newer version of the project has fewer poles, the deleted poles stay in the DB. Consider replacing that cabinet's elements on project import."},
+      {"endpoint": "POST /api/project/import", "issue": "Memory: run_project reads the whole upload into memory (stream.read(), up to 500 MB), and unzip_project then loads every extracted gpkg (up to 1 GB) and BOQ into memory too. Large real projects could run the pod out of memory. The older run_unzip path streams through a temp file instead."},
+      {"endpoint": "gpkg.map_row", "issue": "pole_id is built from the feature id, not from the 'No' field. The list shows pole No 4 next to the id 'FBG7059-Pole-3', No 7 next to 'Pole-4', and so on, which is confusing. Prefer pole_no/'No' when building the id."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ProjectImport", "issue": "Layer warnings ('صار خطأ بطبقة ...') are never visible. When the job ends as done, the page jumps to /?cab=... straight away, so the project-warning-* lines are gone. I polled every 50 ms and caught zero warnings before the page changed. The cabinet view and BoqCard don't show project.warnings, and the toast only says 'تم استيراد X'. Fix: show warnings in the toast or in BoqCard (project.warnings is already stored), or wait before navigating when there are warnings.", "selector": "[data-testid^=project-warning-]", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin import progress", "issues": ["When a job fails, the bar stays at 5% instead of showing a full red or failed state.", "The import is so fast for small ZIPs that the step messages (جاري فك الضغط / قراءة / حفظ) are hardly visible. Not a bug."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_project_import.py", "/app/test_reports/pytest/project_import.xml", "/app/tests/samples/make_bad_layer.py"],
+  "action_items": [
+    "Fix key collisions when merging several gpkgs (and same-named layers): make generated ids unique per file, or build them from the pole number; remove duplicate keys before saving and compute the summary after removing them.",
+    "Show import warnings after the auto-navigation (toast with the warnings, or a warnings section in BoqCard from project.warnings).",
+    "Optional: on re-import, replace that cabinet's elements so deleted poles go away; stream the ZIP through a temp file instead of loading it all into memory; build pole_id from 'No'."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 1044 lines; split the import, project and backup parts into modules.",
+    "run_project holds the raw ZIP bytes and all extracted gpkg bytes in memory at once.",
+    "summary/counts are calculated from prepared rows, not from what was actually saved, so duplicate keys inflate them."
+  ],
+  "updated_files": ["/app/backend/tests/test_project_import.py", "/app/tests/samples/make_bad_layer.py"],
+  "success_rate": {"backend": "90% (9/9 requested tests pass; merge-collision bug found in extra test)", "frontend": "90% (all flows pass except warnings visibility)"},
+  "test_credentials": "Admin PIN 11223344 (from /app/memory/test_credentials.md); no lockout triggered",
+  "seed_data_creation": "None kept. I created FBG7055/7057/7058/7059 and removed them with the provided cleanup command (4 cabinets, 40 poles, 6 fats, 3 cables, 4 projects deleted). IMPORTANT: the seeded FBG1900-1904 data was NOT in the DB when my run started. db.logs shows 'delete poles FBG190x-P*' at 10:06 UTC from IP 169.224.12.101, before my first action at 10:13, so it was deleted by someone else, probably the user through the admin UI. I did not delete or restore it. The DB is now empty (0 cabinets).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: pytest /app/backend/tests/test_project_import.py -n 0. It builds the corrupt-layer gpkg (geometry column renamed through sqlite) and the junk second gpkg in memory and /tmp. Merge repro: two gpkgs, each with a 'Pole' layer holding different 'No' values, inside one ZIP named '... FBG7055 ...' -> DB ends up with only the second file's poles. The FBG1900 seed cabinets are gone, so older regression tests that rely on them will fail. The ruler works by clicking on the map in desktop mode.",
+  "rca of the issue": "Merge bug: gpkg.map_row sets rid = row['pole_id'] or f'{layer}-{fid}', then prefixes the cabinet. The key comes from cab_key + id, so identical layer names in different gpkgs give identical keys, and bulk upsert overwrites them. Warnings bug: in ProjectImport, the useJob onDone callback calls navigate() right away, which unmounts the component that renders the warnings."
+}

@@ -11,6 +11,9 @@ export function BoqCard({ project }) {
         <span className="ms-auto text-[11px] text-slate-400" dir="ltr">{project.imported_at?.slice(0, 10)}</span>
       </div>
       <p className="text-xs text-slate-500 break-all" dir="auto" data-testid="boq-zip-name">{project.zip_name}</p>
+      {project.warnings?.map((w, i) => (
+        <p key={i} className="text-xs text-amber-800 bg-amber-50 rounded-lg px-2 py-1.5" data-testid={`boq-warning-${i}`}>{w}</p>
+      ))}
       {boq ? (
         <>
           <div className="grid grid-cols-2 gap-2">

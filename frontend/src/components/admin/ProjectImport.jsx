@@ -15,7 +15,9 @@ export function ProjectImport({ onChanged }) {
   const job = useJob(jobId, (j) => {
     onChanged?.();
     if (j.status === "done") {
-      toast.success(`تم استيراد ${j.cabinet}`);
+      const w = j.warnings || [];
+      if (w.length) toast.warning(`تم استيراد ${j.cabinet} مع ملاحظات: ${w.join(" | ")}`, { duration: 10000 });
+      else toast.success(`تم استيراد ${j.cabinet}`);
       if (j.cabinet) navigate(`/?cab=${encodeURIComponent(j.cabinet)}`);
     } else {
       toast.error(j.message);
@@ -41,7 +43,7 @@ export function ProjectImport({ onChanged }) {
   };
 
   const uploading = uploadPct != null;
-  const pct = uploading ? Math.round(uploadPct * 0.05) : job?.pct ?? 0;
+  const pct = uploading ? Math.round(uploadPct * 0.05) : ["done", "failed"].includes(job?.status) ? 100 : job?.pct ?? 0;
   const label = uploading ? `جاري رفع الملف... ${uploadPct}%` : job?.message || "";
   const warnings = job?.warnings || [];
 
@@ -58,9 +60,9 @@ export function ProjectImport({ onChanged }) {
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
             {job?.status === "done" ? <CheckCircle2 className="w-5 h-5 text-green-600" /> : job?.status === "failed" ? <XCircle className="w-5 h-5 text-red-600" /> : <Loader2 className="w-5 h-5 animate-spin text-sky-700" />}
             <span className="truncate" dir="auto">{fileName}</span>
-            <span className="ms-auto tabular-nums" data-testid="project-progress-pct">{job?.status === "done" ? 100 : pct}%</span>
+            <span className="ms-auto tabular-nums" data-testid="project-progress-pct">{pct}%</span>
           </div>
-          <Progress value={job?.status === "done" ? 100 : pct} className="h-3" data-testid="project-progress-bar" />
+          <Progress value={pct} className={`h-3 ${job?.status === "failed" ? "[&>div]:bg-red-600" : ""}`} data-testid="project-progress-bar" />
           <p className={`text-sm ${job?.status === "failed" ? "text-red-700 font-semibold" : "text-slate-600"}`} data-testid="project-progress-label">{label}</p>
           {warnings.map((w, i) => (
             <p key={i} className="text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-2 flex items-center gap-1.5" data-testid={`project-warning-${i}`}>

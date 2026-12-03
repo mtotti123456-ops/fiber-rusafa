@@ -41,7 +41,14 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 - Upload accepts .gpkg or .zip (500MB limit); zip stored in GridFS then extracted by background job with % progress (only .gpkg entries, ignores BOQ/PDF/Excel/__MACOSX), multiple gpkg -> chooser, none -> message listing files, extracted size cap 1GB; CRS-less layers assume EPSG:32638 (UTM 38N)
 - Tested iteration_6: backend + frontend 100% (100MB zip via ingress OK)
 
+## Implemented (2026-12-03, iteration 7)
+- One-click "استيراد مشروع" (admin): POST /api/project/import (.zip/.gpkg, 500MB) -> background job: unzip, all gpkg merged (per-file id tags + cross-file dedupe), layers auto-classified by name + geometry (lines -> cables), CRS-less -> EPSG:32638, cabinet from ZIP filename (CAB_RX) else field, empty field -> ZIP cabinet, BOQ Excel parsed heuristically (cable length m, poles qty, materials) into db.projects, re-import replaces that cabinet's elements, per-layer errors become warnings; then redirect to /?cab=<cabinet>; BoqCard on map list + cabinet page
+- Tested iteration_7; fixed multi-gpkg collision, warnings visibility (toast + BoqCard), failed bar state
+- Note: testing run wiped preview data once; sample data reseeded
+
 ## Backlog
+- P1: stream large project zips instead of in-memory (500MB zip / 1GB gpkg memory)
+- Not built (mentioned by user, never specified): black/neon theme, QField integration
 - P1: verify proxy hop count (TRUSTED_PROXY_HOPS) on production domain
 - P1: upload size guard for very large files; .xls (old Excel) support
 - P2: GPS "my location" + nearest cabinet; offline tile caching
