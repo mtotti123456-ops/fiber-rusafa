@@ -46,6 +46,9 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 - Tested iteration_7; fixed multi-gpkg collision, warnings visibility (toast + BoqCard), failed bar state
 - Note: testing run wiped preview data once; sample data reseeded
 
+## Implemented (2026-12-03, iteration 8)
+- Black + neon green (#39ff14) theme: tailwind palette remap (slate inverted, sky/green -> neon, red/amber/indigo/purple/orange tints dark) + overrides in index.css (surfaces, primary buttons neon, secondary black/neon, inputs, leaflet controls/popups), dark toasts, admin banner black/neon. Map tiles kept light street map. Theme check iteration_8 ~92%, its 3 issues fixed after.
+
 ## Backlog
 - P1: stream large project zips instead of in-memory (500MB zip / 1GB gpkg memory)
 - Not built (mentioned by user, never specified): black/neon theme, QField integration

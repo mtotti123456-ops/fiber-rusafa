@@ -1,0 +1,33 @@
+{
+  "summary": "Theme-only (black + neon #39ff14) visual regression check, frontend only, at 1920x800 and 390x800. Pages checked: / (map + cabinet list), search FBG1900 -> /?cab=FBG1900 (selected panel, Waze/Google buttons, summary bar, element rows, info panel shown after clicking F1 marker), map menu, measure tool (3 points, info box, controls), locate nearest (mocked geolocation), /cabinet/FBG1900, /login, /admin with all 7 tabs, item edit + add dialogs in البيانات (opened and closed with Escape, nothing saved), mobile admin + data tab + cabinet page, admin banner exit button. Public flows work: search selects FBG1900 and sets ?cab=FBG1900; logging in with PIN goes to /admin; the exit-admin button (black text on neon, rgb(0,0,0)/rgb(57,255,20)) is readable and removes the banner. No page errors. Almost all screens are themed well and readable. 3 small issues found, plus a few nitpicks.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AppHeader brand subtitle", "issue": "'شبكة الالياف الضوئية - بغداد' uses text-sky-200, which the new palette maps to #155221 (dark green). It sits on a near-black header and is almost unreadable on /cabinet, /admin and /login at both desktop and mobile.", "selector": "[data-testid='brand-link'] .text-sky-200", "priority": "MEDIUM"},
+      {"component": "ItemDialog (البيانات add/edit)", "issue": "The inputs are native <input> elements with no background class, so with color-scheme: dark the browser gives them its default grey (~#3b3b3b). That does not match the dark-green surfaces. Their border (slate-300 = #2a3b2f) is almost invisible. The PIN inputs on /login and in the تغيير الرمز tab show the same grey.", "selector": "[data-testid^='item-field-'], [data-testid='pin-input']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin > السجل (LogsTab)", "issues": ["The action badges 'استيراد' (bg-indigo-50 text-indigo-800) and 'تغيير الرمز' (bg-purple-50) are still white/light pills. orange-50 in JobProgress is also leftover. The palette does not remap indigo, purple or orange. Readable, but they are the only light panels left. Use dark tints such as bg-[#111a14] text-neon."]},
+      {"screen": "ItemDialog header", "issue_note": "nitpick", "issues": ["The dialog close X (top-left corner in RTL) overlaps the first letter of the title 'تعديل كابينة' / 'اضافة كابينة' at desktop. Adding pe-6 or ps-6 to DialogTitle would fix it."]},
+      {"screen": "Map", "issues": ["The map tiles are still light OSM (expected for a street map). The map controls, labels and panels are dark and readable. Nothing to change unless a dark tile layer is wanted."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "AppHeader.jsx: change the subtitle class text-sky-200 to a readable token, e.g. text-slate-500 (#93a698) or text-neon/70",
+    "ItemDialog.jsx, LoginPage.jsx and PinTab.jsx inputs: add bg-slate-50 (or bg-[#0a110c]) and a visible border (border-slate-300 -> border-[#2a3b2f] plus a neon focus ring), or add a global CSS rule input:not([type=file]) { background-color: var(--surface) }",
+    "LogsTab.jsx and JobProgress.jsx: replace bg-indigo-50, bg-purple-50 and bg-orange-50 badges with dark tints, or add indigo/purple/orange 50 and 800 remaps to tailwind.config.js",
+    "Optional: add padding to DialogTitle so the close X does not overlap the title"
+  ],
+  "critical_code_review_comments": [
+    "tailwind.config.js inverts slate globally. Any slate-100/200 text, or any palette key not remapped (indigo, purple, orange, emerald, blue), now gives unexpected contrast. Grep for leftovers before adding new UI.",
+    "index.css uses many escaped arbitrary-class overrides (.bg-\\[\\#0369a1\\] etc.). This is fragile: if a component changes its hex, the override silently stops applying. Consider moving these colours to semantic tokens (bg-primary) over time."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (not requested)", "frontend": "~92% (all flows work; 1 medium contrast issue, 2 low theme leftovers)"},
+  "seed_data_creation": "None. No data modified; dialogs opened and closed without saving.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Theme-only run. Admin PIN 11223344. Test IDs used: search-input, search-box li, map-menu-btn, measure-tool-btn, locate-me-btn, nearest-card, pin-input, login-submit-btn, admin-tab-{import,data,export,orphans,backup,logs,pin}, data-add-btn, data-edit-<id>, item-field-*, admin-logout-btn. FBG1900 has no BOQ project, so BoqCard was not visually verified (code uses remapped amber tints, should be fine)."
+}
