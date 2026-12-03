@@ -16,7 +16,7 @@ const numOf = (p) => {
 };
 
 const ICON = {
-  poles: (it) => poleIcon(it.pole_no || it.pole_id),
+  poles: () => poleIcon(null),
   fats: (it) => fatIcon(it.fat_no || it.fat_id, isActive(it.status)),
   handholes: (it) => holeIcon(it.hole_no || it.hole_id),
 };
