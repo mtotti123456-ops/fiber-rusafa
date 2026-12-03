@@ -58,6 +58,10 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 ## Implemented (2026-12-03, splash)
 - SplashScreen.jsx overlay: user logo (public asset URL) on black, zoom-in + red/gold glow, exactly 4s then 700ms fade, once per browser session (sessionStorage), stays on opened route (map is home for everyone; admins keep session)
 
+## Implemented (2026-12-03, icon + FBG2059 repair)
+- App icon from user logo: icon-192/512, apple-touch-icon 180, favicon-32/.ico in public; manifest + theme-color black; SW shell cache v3
+- FBG2059 repaired in preview DB via /app/backend/scripts/repair_fbg2059.py (backup /app/memory/backup_fbg2059_before_repair.json): all elements linked to FBG2059, 48 poles from FATs, labels T1../H1.., 67 fake cabinets removed; 11 FDT_Closure points were lost in the original import (re-upload ZIP to get them)
+
 ## Backlog
 - P1: stream large project zips instead of in-memory (500MB zip / 1GB gpkg memory)
 - Not built (mentioned by user, never specified): black/neon theme, QField integration

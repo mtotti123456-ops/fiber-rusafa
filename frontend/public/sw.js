@@ -1,10 +1,10 @@
-const SHELL_CACHE = "fiber-shell-v2";
+const SHELL_CACHE = "fiber-shell-v3";
 const TILE_CACHE = "fiber-tiles-v1";
 const DATA_CACHE = "fiber-data-v1";
 const KEEP = [SHELL_CACHE, TILE_CACHE, DATA_CACHE];
 const MAX_TILES = 6000;
 const TILE_HOSTS = ["tile.openstreetmap.org", "server.arcgisonline.com"];
-const SHELL = ["/", "/manifest.json", "/icon-192.png", "/icon-512.png"];
+const SHELL = ["/", "/manifest.json", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png", "/favicon-32.png"];
 let puts = 0;
 
 self.addEventListener("install", (e) => {
