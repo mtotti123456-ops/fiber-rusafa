@@ -564,6 +564,8 @@ async def cabinet_full(cab_id: str):
         out[layer] = await db[layer].find({"cab_key": k}, PROJ).sort("key", 1).to_list(5000)
     out["cables"] = await db.cables.find({"cab_key": k}, PROJ).to_list(2000)
     out["project"] = await db.projects.find_one({"cab_key": k}, PROJ)
+    out["counts"] = {**{layer: len(out[layer]) for layer in ELEMENT_LAYERS}, "cables": len(out["cables"]),
+                     "cable_length_m": cables_length_m(out["cables"])}
     return out
 
 
@@ -666,7 +668,46 @@ async def run_unzip(job_id: str, zip_id, zip_name: str):
 
 
 KIND_AR = {"poles": "الاعمدة", "fats": "صناديق FAT", "handholes": "الحفر", "cables": "الكابلات", "cabinets": "الكابينات"}
-BOQ_EXT = (".xlsx", ".xlsm", ".xls")
+BOQ_EXT = (".xlsx", ".xlsm", ".xls", ".csv")
+AUTO_NOTE = "انشئت تلقائياً"
+DEFAULT_VAL = "غير محدد"
+
+
+def cables_length_m(cables: list[dict]) -> float:
+    total = 0.0
+    for cb in cables:
+        for ln in cb.get("lines") or []:
+            total += sum(haversine_m(a[0], a[1], b[0], b[1]) for a, b in zip(ln, ln[1:]))
+    return round(total, 1)
+
+
+def poles_from_fats(fats: list[dict], cab: str) -> list[dict]:
+    poles, seen = [], set()
+    for f in fats:
+        no = f.get("pole_no") or gpkg.trailing_no(f.get("fat_no") or f["fat_id"])
+        doc, kind, _ = build_doc("poles", {"pole_id": f"{cab}-P{no}", "pole_no": no, "lat": f["lat"], "lng": f["lng"],
+                                           "cab_id": cab, "status": f.get("status") or "", "province": "Rusafa"})
+        if doc and doc["key"] not in seen:
+            seen.add(doc["key"])
+            poles.append(doc)
+            f["pole_no"] = no
+    return poles
+
+
+async def fill_cabinet(target: str, boq: dict | None):
+    cab = await db.cabinets.find_one({"key": target})
+    if not cab:
+        return
+    found = (boq or {}).get("fields") or {}
+    sets = {f: found.get(f) or DEFAULT_VAL for f in ("slots", "ring", "install_status") if not cab.get(f)}
+    if not cab.get("name"):
+        sets["name"] = cab["cab_id"]
+    if not cab.get("province"):
+        sets["province"] = "Rusafa"
+    if not cab.get("activation"):
+        sets["activation"] = DEFAULT_VAL
+    if sets:
+        await db.cabinets.update_one({"key": target}, {"$set": sets})
 
 
 def unzip_project(data: bytes):
@@ -685,7 +726,8 @@ def merge_boq(parts: list[dict]) -> dict | None:
     if not parts:
         return None
     return {"files": [f for p in parts for f in p["files"]], "cable_length_m": round(sum(p["cable_length_m"] for p in parts), 1),
-            "poles_qty": sum(p["poles_qty"] for p in parts), "materials": [m for p in parts for m in p["materials"]][:200]}
+            "poles_qty": sum(p["poles_qty"] for p in parts), "materials": [m for p in parts for m in p["materials"]][:200],
+            "fields": {k: v for p in reversed(parts) for k, v in (p.get("fields") or {}).items()}}
 
 
 async def run_project(job_id: str, file_id, filename: str, ip: str):
@@ -695,7 +737,7 @@ async def run_project(job_id: str, file_id, filename: str, ip: str):
         await set_job(job_id, pct=pct, message=msg, warnings=warnings)
 
     try:
-        await step(5, "جاري فك الضغط...")
+        await step(5, "جاري قراءة الـ ZIP...")
         stream = await gridfs.open_download_stream(file_id)
         data = await stream.read()
         if filename.lower().endswith(".gpkg"):
@@ -724,7 +766,7 @@ async def run_project(job_id: str, file_id, filename: str, ip: str):
         for i, (gdata, lname, kind, tag) in enumerate(tasks):
             await step(15 + int(35 * i / max(1, len(tasks))), f"جاري قراءة {KIND_AR[kind]}... ({lname})")
             try:
-                rows = await asyncio.to_thread(gpkg.read_layer, gdata, lname, kind, default_cab, tag)
+                rows = await asyncio.to_thread(gpkg.read_layer, gdata, lname, kind, default_cab, tag, bool(default_cab))
                 valid, st, _ = clean_cables(rows) if kind == "cables" else await asyncio.to_thread(clean_rows, kind, rows)
             except Exception as exc:
                 logger.warning("project layer %s failed: %s", lname, exc)
@@ -743,6 +785,17 @@ async def run_project(job_id: str, file_id, filename: str, ip: str):
                     boq_parts.append(await asyncio.to_thread(gpkg.parse_boq, bname, bdata))
                 except Exception:
                     warnings.append(f"صار خطأ بملف {bname}، جاري تخطيه واكمال الباقي")
+        kinds_found = {k for k, v in prepared if v}
+        if "poles" not in kinds_found and "fats" in kinds_found:
+            fats_all = [d for k, v in prepared if k == "fats" for d in v]
+            by_cab = {}
+            for d in fats_all:
+                by_cab.setdefault(d["cab_id"], []).append(d)
+            derived = [p for cab, fs in by_cab.items() for p in poles_from_fats(fs, cab)]
+            if derived:
+                prepared.append(("poles", derived))
+                layers_report.append({"layer": "FAT → اعمدة", "kind": "poles", "rows": len(fats_all), "kept": len(derived), "errors": 0, "invalid_coords": 0, "duplicates": len(fats_all) - len(derived)})
+        prepared.sort(key=lambda kv: ["cabinets", "poles", "fats", "handholes", "cables"].index(kv[0]))
         total = sum(len(v) for _, v in prepared)
         if not total:
             raise ValueError("ما لكينا اعمدة او FAT او حفر او كابلات باحداثيات ضمن الرصافة داخل الملف")
@@ -754,7 +807,7 @@ async def run_project(job_id: str, file_id, filename: str, ip: str):
                 ops = [UpdateOne({"key": d["key"]}, {"$set": {**d, "updated_at": ts}, "$setOnInsert": {"created_at": ts}}, upsert=True) for d in docs[i:i + BATCH]]
                 await db[kind].bulk_write(ops, ordered=False)
                 done += len(ops)
-                await step(55 + int(40 * done / total), f"جاري حفظ البيانات... {done}/{total}")
+                await step(55 + int(40 * done / total), f"جاري اضافة {KIND_AR[kind]}... {done}/{total}")
         by_kind = {}
         for kind, docs in prepared:
             by_kind.setdefault(kind, []).extend(docs)
@@ -769,11 +822,17 @@ async def run_project(job_id: str, file_id, filename: str, ip: str):
                 keep = [d["key"] for d in docs if d["cab_key"] == target]
                 await db[kind].delete_many({"cab_key": target, "key": {"$nin": keep}})
             await refresh_counts([target])
+        await db.cabinets.delete_many({"notes": {"$regex": f"^{AUTO_NOTE}"}, "poles_count": {"$in": [0, None]},
+                                       "fats_count": {"$in": [0, None]}, "handholes_count": {"$in": [0, None]}})
+        boq = merge_boq(boq_parts)
         if target:
+            await fill_cabinet(target, boq)
+            summary["cable_length_m"] = cables_length_m(by_kind.get("cables", []))
             await db.projects.update_one({"cab_key": target}, {"$set": {
-                "cab_key": target, "zip_name": filename, "boq": merge_boq(boq_parts), "layers": layers_report,
+                "cab_key": target, "zip_name": filename, "boq": boq, "layers": layers_report,
                 "summary": summary, "warnings": warnings, "imported_at": now().isoformat()}}, upsert=True)
-        await set_job(job_id, status="done", phase="done", pct=100, message="تم", cabinet=target, summary=summary,
+        done_msg = f"تم اضافة الكابينة {target} بنجاح" if target else "تم"
+        await set_job(job_id, status="done", phase="done", pct=100, message=done_msg, cabinet=target, summary=summary,
                       cabinets=len(counts), warnings=warnings, layers_report=layers_report)
         await add_log("import", "project", target, f"{filename}: {json.dumps(summary, ensure_ascii=False)}", ip)
     except Exception as exc:

@@ -6,6 +6,60 @@ import { LAYERS, ELEMENT_LAYERS, FIELD_LABELS, elementColor, fmtCoord } from "@/
 import { AppHeader } from "@/components/AppHeader";
 import { NavButtons } from "@/components/NavButtons";
 import { BoqCard } from "@/components/BoqCard";
+import { CabinetMiniMap } from "@/components/CabinetMiniMap";
+
+const fmtLen = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`);
+
+function CountsBar({ counts }) {
+  const items = [
+    ["poles", "الاعمدة", counts.poles],
+    ["fats", "صناديق FAT", counts.fats],
+    ["handholes", "الحفر", counts.handholes],
+    ["cable", "طول الكابل", fmtLen(counts.cable_length_m)],
+  ];
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" data-testid="cabinet-counts">
+      {items.map(([k, label, v]) => (
+        <div key={k} className="rounded-xl bg-white border border-slate-200 p-3" data-testid={`count-${k}`}>
+          <div className="text-xs text-slate-500">{label}</div>
+          <div className="text-2xl font-bold text-neon tabular-nums" dir="ltr" style={{ textAlign: "right" }}>{v}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PolesTable({ items }) {
+  const sorted = [...items].sort((a, b) => (parseInt(a.pole_no, 10) || 0) - (parseInt(b.pole_no, 10) || 0));
+  return (
+    <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3" data-testid="details-section-poles">
+      <h2 className="font-bold text-slate-800 flex items-center gap-2">
+        <span className="w-3 h-3 rounded-full" style={{ background: LAYERS.poles.color }} />{LAYERS.poles.label}
+        <span className="text-slate-400 font-semibold">({items.length})</span>
+      </h2>
+      {items.length === 0 ? <p className="text-sm text-slate-500">لا توجد اعمدة</p> : (
+        <div className="overflow-x-auto max-h-[480px] overflow-y-auto rounded-xl border border-slate-100">
+          <table className="w-full text-sm" data-testid="poles-table">
+            <thead className="bg-slate-100 text-slate-600 sticky top-0">
+              <tr>{["رقم العمود", "المنطقة", "الحالة", "lat", "lng"].map((h) => <th key={h} className="px-3 py-2 text-right font-semibold whitespace-nowrap">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {sorted.map((p) => (
+                <tr key={p.key} className="border-t border-slate-100" data-testid={`pole-row-${p.key}`}>
+                  <td className="px-3 py-2 mono-id">{p.pole_no || p.pole_id}</td>
+                  <td className="px-3 py-2">{p.province || "-"}</td>
+                  <td className="px-3 py-2">{p.status || "-"}</td>
+                  <td className="px-3 py-2 tabular-nums" dir="ltr">{fmtCoord(p.lat)}</td>
+                  <td className="px-3 py-2 tabular-nums" dir="ltr">{fmtCoord(p.lng)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
 
 function CabinetInfo({ cab }) {
   const fields = LAYERS.cabinets.fields.filter((f) => !["lat", "lng"].includes(f));
@@ -90,8 +144,11 @@ export default function CabinetPage() {
         {data && (
           <>
             <CabinetInfo cab={data.cabinet} />
-            <BoqCard project={data.project} />
-            {ELEMENT_LAYERS.map((l) => <LayerTable key={l} layer={l} items={data[l]} />)}
+            <CountsBar counts={data.counts} />
+            <CabinetMiniMap data={data} />
+            <BoqCard project={data.project} counts={data.counts} />
+            <PolesTable items={data.poles} />
+            {ELEMENT_LAYERS.filter((l) => l !== "poles").map((l) => <LayerTable key={l} layer={l} items={data[l]} />)}
           </>
         )}
       </main>

@@ -11,11 +11,12 @@ DEFAULT_CRS = 32638
 GUESS = [
     ("cables", r"cable|كيبل|كابل|route|duct"),
     ("fats", r"fat|fdb|splitter"),
-    ("handholes", r"hand|hole|\bhh|foc|manhole|حفر"),
+    ("handholes", r"hand|hole|\bhh|foc|manhole|closure|joint|splice|حفر"),
     ("poles", r"pole|عمود|اعمدة|أعمدة"),
     ("cabinets", r"cabinet|fdt|fbg|\bcab|كابين|كبائن"),
 ]
-CAB_RX = re.compile(r"(?:[A-Z]\d*-)?(?:FBG|FDT)\s*-?\s*\d+", re.I)
+CAB_RX = re.compile(r"(?:FBG|FDT)\s*-?\s*\d+", re.I)
+CLOSURE_RX = re.compile(r"closure|joint|splice", re.I)
 CAB_FIELDS = ["cabinet", "cabinet_id", "cab_id", "cabinet_name", "cab", "cab_name", "fdt", "fdt_name", "fbg", "fbg_name"]
 
 ALIASES = {
@@ -100,6 +101,10 @@ def extract_cab(props: dict, kind: str) -> str:
     return "UNKNOWN"
 
 
+def strip_cab(v: str) -> str:
+    return CAB_RX.sub("", v).strip(" -_/")
+
+
 def trailing_no(v: str) -> str:
     m = re.search(r"(\d+)\s*$", v)
     return m.group(1) if m else v
@@ -116,9 +121,9 @@ def pick(props: dict, cands: list[str]) -> str:
     return ""
 
 
-def map_row(kind: str, props: dict, layer: str, fid: int, default_cab: str = "", tag: str = "") -> dict:
+def map_row(kind: str, props: dict, layer: str, fid: int, default_cab: str = "", tag: str = "", force: bool = False) -> dict:
     row = {f: pick(props, c) for f, c in ALIASES[kind].items()}
-    cab = extract_cab(props, kind)
+    cab = default_cab if force and default_cab else extract_cab(props, kind)
     if cab == "UNKNOWN" and default_cab:
         cab = default_cab
     row["cab_id"] = cab
@@ -127,15 +132,22 @@ def map_row(kind: str, props: dict, layer: str, fid: int, default_cab: str = "",
         return row
     idf = ID_FIELD[kind]
     nof = NO_FIELD.get(kind)
-    rid = row[idf] or (row[nof] if nof and row[nof] else f"{tag}{layer}-{fid}")
+    rid = row[idf] or (row[nof] if nof and row[nof] else "")
+    if not rid or norm_cab(rid) == norm_cab(cab):
+        rid = f"{tag}{layer}-{fid}"
     if cab != "UNKNOWN" and norm_cab(cab) not in norm_cab(rid):
         rid = f"{cab}-{rid}"
     row[idf] = rid
     if kind in NO_FIELD:
         nof = NO_FIELD[kind]
-        row[nof] = (trailing_no if kind == "poles" else last_segment)(row[nof] or rid)
+        no = strip_cab(row[nof]) or last_segment(strip_cab(rid) or rid)
+        row[nof] = (trailing_no if kind == "poles" else last_segment)(no)
     if kind == "fats" and row["pole_no"]:
-        row["pole_no"] = trailing_no(row["pole_no"])
+        row["pole_no"] = trailing_no(strip_cab(row["pole_no"]) or row["pole_no"])
+    if kind == "handholes" and CLOSURE_RX.search(layer):
+        row["type"] = "Closure"
+        if row[nof].isdigit():
+            row[nof] = f"C{row[nof]}"
     return row
 
 
@@ -153,7 +165,7 @@ def _lines(geom):
     return [[[round(y, 7), round(x, 7)] for x, y, *_ in part.coords] for part in parts if part.geom_type == "LineString"]
 
 
-def read_layer(path, layer: str, kind: str, default_cab: str = "", tag: str = "") -> list[dict]:
+def read_layer(path, layer: str, kind: str, default_cab: str = "", tag: str = "", force: bool = False) -> list[dict]:
     gdf = pyogrio.read_dataframe(path, layer=layer)
     if gdf.crs is None:
         minx, miny, maxx, maxy = gdf.total_bounds
@@ -168,7 +180,7 @@ def read_layer(path, layer: str, kind: str, default_cab: str = "", tag: str = ""
     rows = []
     for fid, (rec, geom) in enumerate(zip(gdf[cols].to_dict("records"), gdf.geometry), start=1):
         props = {keys[k]: sval(v) for k, v in rec.items()}
-        row = map_row(kind, props, layer, fid, default_cab, tag)
+        row = map_row(kind, props, layer, fid, default_cab, tag, force)
         if kind == "cables":
             row["lines"] = _lines(geom)
         else:
@@ -207,6 +219,13 @@ METER_RX = re.compile(r"^(m|mtr|meter|metre|lm|متر|م\.?ط?)$|\bm\b|meter|met
 UNIT_RX = re.compile(r"^(m|mtr|meter|metre|km|pcs?|no\.?|nos|each|ea|set|lot|unit|roll|متر|عدد|قطعة)$", re.I)
 
 
+FIELD_RX = {
+    "slots": re.compile(r"\bslots?\b|سلوت|عدد المنافذ", re.I),
+    "ring": re.compile(r"\bring\b|رنك|حلقة", re.I),
+    "install_status": re.compile(r"install(ation)?[\s_]*status|حالة التنصيب", re.I),
+}
+
+
 def _cells(row):
     return [c for c in row if c is not None and not (isinstance(c, float) and math.isnan(c)) and str(c).strip() != ""]
 
@@ -214,11 +233,18 @@ def _cells(row):
 def parse_boq(name: str, data: bytes) -> dict:
     import io
     import pandas as pd
-    sheets = pd.read_excel(io.BytesIO(data), sheet_name=None, header=None, dtype=object)
-    materials, cable, poles = [], 0.0, 0.0
+    if name.lower().endswith(".csv"):
+        sheets = {"csv": pd.read_csv(io.BytesIO(data), header=None, dtype=object, encoding_errors="ignore")}
+    else:
+        sheets = pd.read_excel(io.BytesIO(data), sheet_name=None, header=None, dtype=object)
+    materials, cable, poles, fields = [], 0.0, 0.0, {}
     for df in sheets.values():
         for row in df.itertuples(index=False):
             cells = _cells(row)
+            for i, c in enumerate(cells[:-1]):
+                for f, rx in FIELD_RX.items():
+                    if f not in fields and isinstance(c, str) and rx.search(c) and len(c) < 40:
+                        fields[f] = sval(cells[i + 1])[:40]
             texts = [str(c).strip() for c in cells if isinstance(c, str)]
             nums = [float(c) for c in cells if isinstance(c, (int, float)) and not isinstance(c, bool)]
             if not texts or not nums:
@@ -236,4 +262,4 @@ def parse_boq(name: str, data: bytes) -> dict:
                 poles += qty
             if len(materials) < 120:
                 materials.append({"item": desc, "unit": unit, "qty": round(qty, 2)})
-    return {"files": [name], "cable_length_m": round(cable, 1), "poles_qty": round(poles), "materials": materials}
+    return {"files": [name], "cable_length_m": round(cable, 1), "poles_qty": round(poles), "materials": materials, "fields": fields}

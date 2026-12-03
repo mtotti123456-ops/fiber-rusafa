@@ -6,7 +6,7 @@ import { api, errMsg } from "@/lib/api";
 import { Progress } from "@/components/ui/progress";
 import { useJob } from "@/components/admin/JobProgress";
 
-export function ProjectImport({ onChanged }) {
+export function ProjectImport({ onChanged, label = "استيراد مشروع" }) {
   const inputRef = useRef(null);
   const navigate = useNavigate();
   const [uploadPct, setUploadPct] = useState(null);
@@ -16,9 +16,9 @@ export function ProjectImport({ onChanged }) {
     onChanged?.();
     if (j.status === "done") {
       const w = j.warnings || [];
-      if (w.length) toast.warning(`تم استيراد ${j.cabinet} مع ملاحظات: ${w.join(" | ")}`, { duration: 10000 });
-      else toast.success(`تم استيراد ${j.cabinet}`);
-      if (j.cabinet) navigate(`/?cab=${encodeURIComponent(j.cabinet)}`);
+      if (w.length) toast.warning(`${j.message} — ملاحظات: ${w.join(" | ")}`, { duration: 10000 });
+      else toast.success(j.message);
+      if (j.cabinet) navigate(`/cabinet/${encodeURIComponent(j.cabinet)}`);
     } else {
       toast.error(j.message);
     }
@@ -44,7 +44,7 @@ export function ProjectImport({ onChanged }) {
 
   const uploading = uploadPct != null;
   const pct = uploading ? Math.round(uploadPct * 0.05) : ["done", "failed"].includes(job?.status) ? 100 : job?.pct ?? 0;
-  const label = uploading ? `جاري رفع الملف... ${uploadPct}%` : job?.message || "";
+  const progressText = uploading ? `جاري رفع الملف... ${uploadPct}%` : job?.message || "";
   const warnings = job?.warnings || [];
 
   return (
@@ -52,9 +52,9 @@ export function ProjectImport({ onChanged }) {
       <input ref={inputRef} type="file" accept=".zip,.gpkg" className="hidden" data-testid="project-file-input" onChange={(e) => start(e.target.files?.[0])} />
       <button onClick={() => inputRef.current?.click()} disabled={busy} data-testid="project-import-btn"
         className="w-full h-20 rounded-2xl bg-[#0369a1] text-white text-xl font-bold inline-flex items-center justify-center gap-3 shadow-lg disabled:opacity-60 active:scale-[0.99] transition-transform">
-        {busy ? <Loader2 className="w-7 h-7 animate-spin" /> : <FolderUp className="w-7 h-7" />} استيراد مشروع
+        {busy ? <Loader2 className="w-7 h-7 animate-spin" /> : <FolderUp className="w-7 h-7" />} {label}
       </button>
-      <p className="text-sm text-slate-500 text-center">اختر ملف ZIP للمشروع (مثل Pulling FOC with BOQ) او ملف gpkg، والبرنامج يكمل كلشي وحده.</p>
+      <p className="text-sm text-slate-500 text-center">اختر ملف ZIP للمشروع (مثل FBG2059.zip) والبرنامج يضيف الكابينة وكل اعمدتها والـ FAT والحفر والكابلات والـ BOQ وحده.</p>
       {(uploading || job) && (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3 rise-in" data-testid="project-progress">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
@@ -63,7 +63,7 @@ export function ProjectImport({ onChanged }) {
             <span className="ms-auto tabular-nums" data-testid="project-progress-pct">{pct}%</span>
           </div>
           <Progress value={pct} className={`h-3 ${job?.status === "failed" ? "[&>div]:bg-red-600" : ""}`} data-testid="project-progress-bar" />
-          <p className={`text-sm ${job?.status === "failed" ? "text-red-700 font-semibold" : "text-slate-600"}`} data-testid="project-progress-label">{label}</p>
+          <p className={`text-sm ${job?.status === "failed" ? "text-red-700 font-semibold" : "text-slate-600"}`} data-testid="project-progress-label">{progressText}</p>
           {warnings.map((w, i) => (
             <p key={i} className="text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-2 flex items-center gap-1.5" data-testid={`project-warning-${i}`}>
               <AlertTriangle className="w-4 h-4 shrink-0" /> {w}

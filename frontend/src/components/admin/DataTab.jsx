@@ -5,6 +5,8 @@ import { api, errMsg } from "@/lib/api";
 import { LAYERS, FIELD_LABELS, fmtCoord } from "@/lib/layers";
 import { LayerPicker } from "@/components/admin/LayerPicker";
 import { ItemDialog } from "@/components/admin/ItemDialog";
+import { ProjectImport } from "@/components/admin/ProjectImport";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -19,6 +21,7 @@ export function DataTab({ onChanged }) {
   const [res, setRes] = useState({ items: [], total: 0 });
   const [edit, setEdit] = useState({ open: false, item: null });
   const [del, setDel] = useState(null);
+  const [zipOpen, setZipOpen] = useState(false);
   const cfg = LAYERS[layer];
   const cols = cfg.fields.filter((f) => !["lat", "lng", "notes"].includes(f)).slice(0, 5);
 
@@ -54,7 +57,7 @@ export function DataTab({ onChanged }) {
           <input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="بحث بالمعرف او رقم الكابينة"
             className="flex-1 outline-none bg-transparent min-w-0" data-testid="data-search-input" />
         </div>
-        <button onClick={() => setEdit({ open: true, item: null })} data-testid="data-add-btn"
+        <button onClick={() => (layer === "cabinets" ? setZipOpen(true) : setEdit({ open: true, item: null }))} data-testid="data-add-btn"
           className="h-12 px-4 rounded-xl bg-[#0369a1] text-white font-bold inline-flex items-center gap-1 shrink-0">
           <Plus className="w-5 h-5" /> اضافة
         </button>
@@ -90,6 +93,12 @@ export function DataTab({ onChanged }) {
         <button disabled={page >= pages} onClick={() => setPage(page + 1)} className="w-11 h-11 rounded-lg border bg-white disabled:opacity-40 inline-flex items-center justify-center" data-testid="data-next-btn"><ChevronLeft className="w-5 h-5" /></button>
       </div>
       <ItemDialog open={edit.open} onOpenChange={(o) => setEdit({ ...edit, open: o })} layer={layer} item={edit.item} onSaved={() => { load(); onChanged?.(); }} />
+      <Dialog open={zipOpen} onOpenChange={setZipOpen}>
+        <DialogContent dir="rtl" className="max-w-lg" data-testid="add-cabinet-zip-dialog">
+          <DialogHeader><DialogTitle className="text-right">اضافة كابينة</DialogTitle></DialogHeader>
+          <ProjectImport label="ارفع ملف ZIP للمشروع" onChanged={() => { load(); onChanged?.(); }} />
+        </DialogContent>
+      </Dialog>
       <AlertDialog open={!!del} onOpenChange={(o) => !o && setDel(null)}>
         <AlertDialogContent dir="rtl" data-testid="delete-confirm-dialog">
           <AlertDialogHeader>
