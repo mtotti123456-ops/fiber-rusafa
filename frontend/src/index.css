@@ -267,6 +267,38 @@ input:focus, textarea:focus, select:focus { border-color: #39ff14; outline: none
   animation: riseIn 280ms ease-out both;
 }
 
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  transition: opacity 700ms ease;
+}
+.splash-out { opacity: 0; pointer-events: none; }
+.splash-logo {
+  width: min(78vw, 62vh, 460px);
+  height: auto;
+  display: block;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 66%, transparent 98%);
+  mask-image: radial-gradient(ellipse at center, #000 66%, transparent 98%);
+}
+.splash-glow {
+  animation: splashZoom 1400ms cubic-bezier(0.2, 0.8, 0.2, 1) both, splashGlow 2200ms ease-in-out 600ms infinite alternate;
+}
+@keyframes splashZoom {
+  from { transform: scale(0.55); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes splashGlow {
+  from { filter: drop-shadow(0 0 10px rgba(255, 40, 60, 0.55)) drop-shadow(0 0 22px rgba(255, 196, 64, 0.25)); }
+  to { filter: drop-shadow(0 0 22px rgba(255, 40, 60, 0.85)) drop-shadow(0 0 44px rgba(255, 196, 64, 0.6)); }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .splash-glow { animation: none; }
   .fmk-cab::after, .rise-in { animation: none; }
 }

@@ -7,6 +7,7 @@ import LoginPage from "@/pages/LoginPage";
 import MapPage from "@/pages/MapPage";
 import CabinetPage from "@/pages/CabinetPage";
 import AdminPage from "@/pages/AdminPage";
+import { SplashScreen } from "@/components/SplashScreen";
 
 function Gate() {
   const { status, isAdmin } = useAuth();
@@ -37,6 +38,7 @@ export default function App() {
         </AuthProvider>
       </BrowserRouter>
       <Toaster position="top-center" dir="rtl" richColors theme="dark" />
+      <SplashScreen />
     </div>
   );
 }
