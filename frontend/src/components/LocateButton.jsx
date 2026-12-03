@@ -20,7 +20,7 @@ const bearingDeg = (a, b) => {
   return ((Math.atan2(y, x) / r) + 360) % 360;
 };
 
-export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop }) {
+export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop, autoStart = false, startSignal = 0, onDenied, onGranted }) {
   const [state, setState] = useState("off");
   const watchRef = useRef(null);
   const lastRef = useRef(null);
@@ -61,8 +61,9 @@ export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop }) {
     onStop();
   };
 
-  const start = () => {
-    if (!navigator.geolocation) return toast.error("المتصفح لا يدعم تحديد الموقع");
+  const start = (auto = false) => {
+    if (!navigator.geolocation) return auto ? undefined : toast.error("المتصفح لا يدعم تحديد الموقع");
+    if (watchRef.current != null) return undefined;
     setState("wait");
     let first = true;
     watchRef.current = navigator.geolocation.watchPosition(
@@ -71,7 +72,8 @@ export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop }) {
         if (first) {
           first = false;
           setState("on");
-          onFirstFix(pos);
+          onGranted?.();
+          onFirstFix(pos, auto);
           fetchNearest(pos);
           return;
         }
@@ -80,25 +82,55 @@ export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop }) {
       },
       (err) => {
         if (err.code === 1 || first) {
-          toast.error(GEO_ERRORS[err.code] || "تعذر تحديد الموقع");
+          if (!(auto && err.code === 1)) toast.error(GEO_ERRORS[err.code] || "تعذر تحديد الموقع");
+          if (err.code === 1) onDenied?.();
           stop();
         }
       },
       { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 },
     );
+    return undefined;
   };
+
+  useEffect(() => {
+    if (!autoStart) return;
+    const perms = navigator.permissions?.query?.({ name: "geolocation" });
+    if (!perms) {
+      start(true);
+      return;
+    }
+    perms.then((s) => (s.state === "denied" ? onDenied?.() : start(true))).catch(() => start(true));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (startSignal) start(false);
+  }, [startSignal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => {
     if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
+    watchRef.current = null;
   }, []);
 
   const on = state === "on";
   return (
-    <button onClick={state === "off" ? start : stop} data-testid="live-location-btn" aria-pressed={on}
+    <button onClick={state === "off" ? () => start(false) : stop} data-testid="live-location-btn" aria-pressed={on}
       className={`h-12 px-4 rounded-full shadow-lg inline-flex items-center gap-2 font-bold text-sm active:scale-95 transition-transform border ${on ? "bg-[#0ea5e9] text-white border-white" : "bg-slate-900 text-white"}`}>
       {state === "wait" ? <Loader2 className="w-5 h-5 animate-spin" /> : on && <span className="w-2.5 h-2.5 rounded-full bg-white animate-pulse" />}
       <span>موقعي 📍</span>
     </button>
+  );
+}
+
+export function LocationDeniedBanner({ onEnable, onClose }) {
+  return (
+    <div className="glass rounded-2xl border border-slate-200 shadow-xl p-3 flex items-center gap-3 rise-in" data-testid="location-denied-banner">
+      <LocateFixed className="w-6 h-6 shrink-0 text-sky-700" />
+      <p className="flex-1 text-sm font-semibold text-slate-900">فعل الموقع حتى تشوف أقرب كابينة عليك</p>
+      <button onClick={onEnable} className="h-10 px-4 rounded-full bg-[#0369a1] text-white text-sm font-bold whitespace-nowrap active:scale-95 transition-transform" data-testid="location-enable-btn">فعل الموقع</button>
+      <button onClick={onClose} className="w-9 h-9 shrink-0 rounded-full hover:bg-slate-100 inline-flex items-center justify-center" data-testid="location-denied-close-btn" aria-label="اغلاق">
+        <X className="w-4 h-4" />
+      </button>
+    </div>
   );
 }
 

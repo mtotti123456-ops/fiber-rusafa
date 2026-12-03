@@ -9,7 +9,7 @@ import { AdminBanner } from "@/components/AppHeader";
 import { SearchBox } from "@/components/SearchBox";
 import { MapView, TILES } from "@/components/MapView";
 import { ElementsList } from "@/components/ElementsList";
-import { LiveLocationButton, LiveNearestPill, NearestCard } from "@/components/LocateButton";
+import { LiveLocationButton, LiveNearestPill, LocationDeniedBanner, NearestCard } from "@/components/LocateButton";
 import { dist } from "@/lib/geo";
 import { MapMenu } from "@/components/MapMenu";
 import { SelectedCard } from "@/components/SelectedCard";
@@ -80,6 +80,8 @@ export default function MapPage() {
   const [nearest, setNearest] = useState(null);
   const [live, setLive] = useState(false);
   const [follow, setFollow] = useState(false);
+  const [denied, setDenied] = useState(false);
+  const [enableSignal, setEnableSignal] = useState(0);
   const stopFollow = useCallback(() => setFollow(false), []);
   const target = live ? nearest?.[0] : null;
   const liveDist = target && myPos ? dist([myPos.lat, myPos.lng], [target.lat, target.lng]) : null;
@@ -187,7 +189,18 @@ export default function MapPage() {
                   <Ruler className="w-6 h-6" />
                 </button>
                 <LiveLocationButton
-                  onFirstFix={(pos) => { setMyPos(pos); setLive(true); setFollow(true); setSelected(null); setSearchOpen(false); setFocus({ lat: pos.lat, lng: pos.lng, zoom: 17, n: Date.now() }); }}
+                  autoStart
+                  startSignal={enableSignal}
+                  onDenied={() => setDenied(true)}
+                  onGranted={() => setDenied(false)}
+                  onFirstFix={(pos, auto) => {
+                    setMyPos(pos);
+                    setLive(true);
+                    const f = !(auto && cab);
+                    setFollow(f);
+                    if (f) setFocus({ lat: pos.lat, lng: pos.lng, zoom: 17, n: Date.now() });
+                    if (!auto) { setSelected(null); setSearchOpen(false); }
+                  }}
                   onMove={setMyPos}
                   onNearest={setNearest}
                   onStop={() => { setMyPos(null); setNearest(null); setLive(false); setFollow(false); }} />
@@ -201,6 +214,9 @@ export default function MapPage() {
                 )}
               </div>
               <div className="absolute top-[72px] inset-x-3 z-[1001] space-y-2 max-w-xl mx-auto">
+                {denied && !live && (
+                  <LocationDeniedBanner onEnable={() => setEnableSignal((n) => n + 1)} onClose={() => setDenied(false)} />
+                )}
                 {!online && (
                   <div className="rounded-xl bg-amber-100 text-amber-900 text-sm font-semibold px-3 py-2 flex items-center gap-2 shadow" data-testid="offline-banner">
                     <WifiOff className="w-4 h-4" /> بدون انترنت - تظهر الخرائط والكابينات المحفوظة فقط
