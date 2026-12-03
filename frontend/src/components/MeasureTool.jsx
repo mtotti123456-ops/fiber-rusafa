@@ -7,7 +7,7 @@ import { LocateButton } from "@/components/LocateButton";
 
 export const HOVER = typeof window !== "undefined" && !!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
 
-const LINE = { color: "#2563eb", weight: 3 };
+const LINE = { color: "#ffd21f", weight: 3.5, className: "measure-line" };
 
 export function MeasureLayer({ measure }) {
   const { points, closed, target, addPoint, setTarget } = measure;
@@ -37,7 +37,7 @@ export function MeasureLayer({ measure }) {
   return (
     <>
       {points.length > 1 && (closed
-        ? <Polygon positions={points} interactive={false} pathOptions={{ ...LINE, fillColor: "#3b82f6", fillOpacity: 0.18 }} />
+        ? <Polygon positions={points} interactive={false} pathOptions={{ ...LINE, fillColor: "#ffd21f", fillOpacity: 0.16 }} />
         : <Polyline positions={points} interactive={false} pathOptions={LINE} />)}
       {!closed && last && target && (
         <Polyline positions={[last, [target.lat, target.lng]]} interactive={false} pathOptions={{ ...LINE, weight: 2, dashArray: "6 6" }} />

@@ -10,7 +10,6 @@ export const TILES = {
   satellite: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", attr: "Tiles &copy; Esri", maxNative: 19 },
 };
 
-const nk = (v) => String(v || "").replace(/\s+/g, "").toUpperCase();
 const numOf = (p) => {
   const m = String(p.pole_no || p.pole_id).match(/\d+/g);
   return m ? parseInt(m[m.length - 1], 10) : Number.MAX_SAFE_INTEGER;
@@ -53,12 +52,9 @@ function AutoResize() {
   return null;
 }
 
-function NetworkLines({ cabinet, elements, cables }) {
-  const c = [cabinet.lat, cabinet.lng];
-  const of = (l) => elements.filter((e) => e.layer === l).map((e) => e.item);
-  const poles = of("poles");
+function NetworkLines({ elements, cables }) {
+  const poles = elements.filter((e) => e.layer === "poles").map((e) => e.item);
   const chain = [...poles].sort((a, b) => numOf(a) - numOf(b)).map((p) => [p.lat, p.lng]);
-  const byNo = new Map(poles.map((p) => [nk(p.pole_no), p]));
   return (
     <>
       {cables.length > 0
@@ -66,13 +62,6 @@ function NetworkLines({ cabinet, elements, cables }) {
           <Polyline key={`cl-${cb.key}-${i}`} positions={ln} interactive={false} pathOptions={{ color: "#16a34a", weight: 4.5, opacity: 0.95 }} />
         )))
         : chain.length > 1 && <Polyline positions={chain} interactive={false} pathOptions={{ color: "#16a34a", weight: 4.5, opacity: 0.95 }} />}
-      {of("fats").map((f) => {
-        const p = byNo.get(nk(f.pole_no));
-        return (
-          <Polyline key={`fl-${f.key}`} positions={[p ? [p.lat, p.lng] : c, [f.lat, f.lng]]} interactive={false}
-            pathOptions={{ color: isActive(f.status) ? "#16a34a" : "#64748b", weight: 2, dashArray: "4 4" }} />
-        );
-      })}
     </>
   );
 }
@@ -97,7 +86,7 @@ export function MapView({ cabinet, elements, cables = [], basemap, focus, myPos,
         <AutoResize />
         <FitTo cabinet={cabinet} elements={elements} />
         <FocusOn focus={focus} />
-        {cabinet && <NetworkLines cabinet={cabinet} elements={elements} cables={visibleCables(cables, elements)} />}
+        {cabinet && <NetworkLines elements={elements} cables={visibleCables(cables, elements)} />}
         {cabinet && elements.map(({ layer, item }) => (
           <Marker key={`${layer}-${item.key}-${m}`} position={[item.lat, item.lng]} icon={ICON[layer](item)} interactive={!m}
             eventHandlers={{ click: () => onSelect({ layer, item }) }} />
@@ -107,7 +96,7 @@ export function MapView({ cabinet, elements, cables = [], basemap, focus, myPos,
             eventHandlers={{ click: () => onSelect({ layer: "cabinets", item: cabinet }) }} />
         )}
         {selected && !m && (
-          <CircleMarker center={[selected.item.lat, selected.item.lng]} radius={17} interactive={false} pathOptions={{ color: "#0ea5e9", weight: 3, fill: false }} />
+          <CircleMarker center={[selected.item.lat, selected.item.lng]} radius={17} interactive={false} pathOptions={{ color: "#16a34a", weight: 3, fill: false }} />
         )}
         {myPos && <MyPosition pos={myPos} />}
         {m && <MeasureLayer measure={measure} />}

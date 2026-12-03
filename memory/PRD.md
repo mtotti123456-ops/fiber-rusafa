@@ -64,6 +64,7 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 
 ## Implemented (2026-12-03, map cleanup)
 - Removed permanently the blue dashed cabinet->pole lines and red dashed cabinet->handhole lines from MapView, and the "ربط الكابينة" legend row. Green cable lines unchanged. Do NOT re-add blue lines (user rule). Measure tool keeps its own temporary blue line.
+- Also removed FAT->pole dashed links (green/gray); selection ring now green. Only green cable lines remain on the map. Measure tool line changed to neon gold (#ffd21f, glow) per user.
 
 ## Backlog
 - P1: stream large project zips instead of in-memory (500MB zip / 1GB gpkg memory)
