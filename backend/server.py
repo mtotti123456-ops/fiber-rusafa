@@ -17,10 +17,12 @@ import pandas as pd
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import RedirectResponse, StreamingResponse
-from motor.motor_asyncio import AsyncIOMotorClient
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorGridFSBucket
 from pydantic import BaseModel
 from pymongo import ASCENDING, DESCENDING, IndexModel, InsertOne, UpdateOne
 from starlette.middleware.cors import CORSMiddleware
+
+import gpkg
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
@@ -50,6 +52,8 @@ LAYERS = {
     "handholes": {"id": "hole_id", "fields": ["hole_id", "hole_no", "lat", "lng", "cab_id", "type", "subtype", "material"]},
 }
 ELEMENT_LAYERS = ["poles", "fats", "handholes"]
+CABLE_FIELDS = ["cable_id", "name", "cab_id", "type", "cores", "lines"]
+gridfs = AsyncIOMotorGridFSBucket(db, bucket_name="gpkg_uploads")
 ALIASES = {"latitude": "lat", "y": "lat", "longitude": "lng", "lon": "lng", "long": "lng", "x": "lng"}
 
 INDEXES: dict[str, list[IndexModel]] = {
@@ -58,8 +62,9 @@ INDEXES: dict[str, list[IndexModel]] = {
             IndexModel([("key", ASCENDING)], name="key", unique=True),
             IndexModel([("cab_id", ASCENDING)], name="cab_id"),
             IndexModel([("cab_key", ASCENDING)], name="cab_key"),
+            IndexModel([("cabinet_id", ASCENDING)], name="cabinet_id"),
         ]
-        for layer in LAYERS
+        for layer in [*LAYERS, "cables"]
     },
     "logs": [IndexModel([("at", DESCENDING)], name="at_desc")],
     "login_attempts": [IndexModel([("ip", ASCENDING)], name="ip", unique=True)],
@@ -223,6 +228,7 @@ def build_doc(layer: str, raw: dict):
     if not (LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LNG_RANGE[0] <= lng <= LNG_RANGE[1]):
         return None, "coords", "احداثيات خارج نطاق الرصافة"
     doc.update(lat=lat, lng=lng, key=norm_key(doc[cfg["id"]]), cab_key=norm_key(doc.get("cab_id", "")))
+    doc["cabinet_id"] = doc["cab_key"]
     return doc, None, None
 
 
@@ -307,6 +313,7 @@ async def run_import(job_id: str, layer: str, filename: str, data: bytes, ip: st
             updated += res.matched_count
             await set_job(job_id, processed=min(i + BATCH, len(valid)), added=added, updated=updated)
         await set_job(job_id, status="done", phase="done")
+        await refresh_counts()
         await add_log("import", layer, "", f"{filename}: اضيف {added}، تحدث {updated}، اخطاء {stats['errors']}، احداثيات مرفوضة {stats['invalid_coords']}، مكرر {stats['duplicates']}", ip)
     except Exception as exc:
         logger.exception("import failed")
@@ -323,6 +330,10 @@ async def run_restore(job_id: str, data: bytes, ip: str):
             valid, st, _ = await asyncio.to_thread(clean_rows, layer, payload[layer])
             prepared[layer] = valid
             dropped += sum(st.values())
+        if isinstance(payload.get("cables"), list):
+            valid, st, _ = clean_cables(payload["cables"])
+            prepared["cables"] = valid
+            dropped += sum(st.values())
         total = sum(len(v) for v in prepared.values())
         await set_job(job_id, phase="writing", total=total, errors=dropped)
         done, ts = 0, now().isoformat()
@@ -334,17 +345,135 @@ async def run_restore(job_id: str, data: bytes, ip: str):
                 await tmp.insert_many([{**d, "created_at": ts, "updated_at": ts} for d in docs[i:i + BATCH]], ordered=False)
                 done += len(docs[i:i + BATCH])
                 await set_job(job_id, processed=done, added=done)
-        for layer in LAYERS:
+        for layer in prepared:
             if prepared[layer]:
                 await db[f"{layer}__restore"].rename(layer, dropTarget=True)
             else:
                 await db[layer].delete_many({})
                 await db[f"{layer}__restore"].drop()
+        await refresh_counts()
         await set_job(job_id, status="done", phase="done")
         await add_log("restore", "", "", f"استرجاع نسخة احتياطية: {total} سجل، سطور مرفوضة {dropped}", ip)
     except Exception as exc:
         logger.exception("restore failed")
         await set_job(job_id, status="failed", phase="failed", message=str(exc))
+
+
+def in_rusafa(lat, lng) -> bool:
+    return LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LNG_RANGE[0] <= lng <= LNG_RANGE[1]
+
+
+def clean_cables(rows: list[dict]):
+    stats = {"errors": 0, "invalid_coords": 0, "duplicates": 0}
+    samples, valid, seen = [], [], set()
+    for i, raw in enumerate(rows):
+        doc = {f: str(raw.get(f, "") or "").strip() for f in CABLE_FIELDS if f != "lines"}
+        lines = [ln for ln in (raw.get("lines") or []) if len(ln) >= 2]
+        reason = None
+        if not doc["cable_id"]:
+            reason, kind = "معرف الكيبل فارغ", "errors"
+        elif not lines or not any(in_rusafa(p[0], p[1]) for ln in lines for p in ln):
+            reason, kind = "احداثيات الكيبل خارج الرصافة او فارغة", "invalid_coords"
+        if reason:
+            stats[kind] += 1
+            if len(samples) < 30:
+                samples.append({"row": i + 1, "error": reason})
+            continue
+        key = norm_key(doc["cable_id"])
+        if key in seen:
+            stats["duplicates"] += 1
+            continue
+        seen.add(key)
+        cab_key = norm_key(doc["cab_id"])
+        valid.append({**doc, "lines": lines, "key": key, "cab_key": cab_key, "cabinet_id": cab_key})
+    return valid, stats, samples
+
+
+async def refresh_counts(cab_keys: list[str] | None = None):
+    match = [{"$match": {"cab_key": {"$in": cab_keys}}}] if cab_keys else []
+    reset = {"key": {"$in": cab_keys}} if cab_keys else {}
+    await db.cabinets.update_many(reset, {"$set": {f"{layer}_count": 0 for layer in ELEMENT_LAYERS}})
+    for layer in ELEMENT_LAYERS:
+        groups = await db[layer].aggregate([*match, {"$group": {"_id": "$cab_key", "n": {"$sum": 1}}}]).to_list(None)
+        ops = [UpdateOne({"key": g["_id"]}, {"$set": {f"{layer}_count": g["n"]}}) for g in groups if g["_id"]]
+        for i in range(0, len(ops), BATCH):
+            await db.cabinets.bulk_write(ops[i:i + BATCH], ordered=False)
+
+
+async def auto_create_cabinets(docs_by_kind: dict) -> int:
+    sums = {}
+    for kind in ["poles", "fats", "handholes"]:
+        for d in docs_by_kind.get(kind, []):
+            if d["cab_key"] and d["cab_key"] != "UNKNOWN":
+                s = sums.setdefault(d["cab_key"], [0.0, 0.0, 0, d["cab_id"]])
+                s[0] += d["lat"]
+                s[1] += d["lng"]
+                s[2] += 1
+    existing = set(await db.cabinets.distinct("key", {"key": {"$in": list(sums)}}))
+    ts, created = now().isoformat(), []
+    for key, (la, ln, n, cid) in sums.items():
+        if key in existing:
+            continue
+        doc, kind, _ = build_doc("cabinets", {"cab_id": cid, "name": cid, "lat": la / n, "lng": ln / n, "notes": "انشئت تلقائياً من ملف GPKG (الموقع = مركز عناصرها)"})
+        if doc:
+            created.append({**doc, "created_at": ts, "updated_at": ts})
+    for i in range(0, len(created), BATCH):
+        await db.cabinets.insert_many(created[i:i + BATCH], ordered=False)
+    return len(created)
+
+
+async def run_gpkg(job_id: str, file_id, filename: str, mapping: dict, ip: str):
+    try:
+        stream = await gridfs.open_download_stream(file_id)
+        data = await stream.read()
+        layers_report, prepared = [], []
+        names = [n for n, k in mapping.items() if k in gpkg.KINDS]
+        for i, name in enumerate(names, start=1):
+            kind = mapping[name]
+            await set_job(job_id, phase="reading", message=f"قراءة الطبقة {name} ({i}/{len(names)})")
+            rows = await asyncio.to_thread(gpkg.read_layer, data, name, kind)
+            if kind == "cables":
+                valid, st, samples = clean_cables(rows)
+            else:
+                valid, st, samples = await asyncio.to_thread(clean_rows, kind, rows)
+            unknown = sum(1 for d in valid if d["cab_key"] == "UNKNOWN")
+            layers_report.append({"layer": name, "kind": kind, "rows": len(rows), "kept": len(valid), **st, "unknown": unknown, "samples": samples[:10]})
+            prepared.append((kind, valid))
+        total = sum(len(v) for _, v in prepared)
+        await set_job(job_id, phase="writing", total=total, layers_report=layers_report, message="")
+        added = updated = done = 0
+        for kind, docs in prepared:
+            for i in range(0, len(docs), BATCH):
+                ts = now().isoformat()
+                ops = [UpdateOne({"key": d["key"]}, {"$set": {**d, "updated_at": ts}, "$setOnInsert": {"created_at": ts}}, upsert=True) for d in docs[i:i + BATCH]]
+                res = await db[kind].bulk_write(ops, ordered=False)
+                added += res.upserted_count
+                updated += res.matched_count
+                done += len(ops)
+                await set_job(job_id, processed=done, added=added, updated=updated)
+        by_kind = {}
+        for kind, docs in prepared:
+            by_kind.setdefault(kind, []).extend(docs)
+        created = await auto_create_cabinets(by_kind)
+        await refresh_counts()
+        per_cab = {}
+        for kind, docs in by_kind.items():
+            for d in docs:
+                c = per_cab.setdefault(d["cab_key"], {"cabinet_id": d["cab_key"], "poles": 0, "fats": 0, "handholes": 0, "cables": 0, "cabinets": 0})
+                c[kind] += 1
+        unknown_total = sum(r["unknown"] for r in layers_report)
+        dropped = {k: sum(r[k] for r in layers_report) for k in ("errors", "invalid_coords", "duplicates")}
+        cab_list = sorted((v for k, v in per_cab.items() if k != "UNKNOWN"), key=lambda v: v["cabinet_id"])
+        await set_job(job_id, status="done", phase="done", report={
+            "cabinets_total": len(cab_list), "auto_created": created, "unknown_total": unknown_total,
+            "dropped": dropped, "per_cabinet": cab_list[:3000]})
+        await add_log("import", "gpkg", "", f"{filename}: كابينات {len(cab_list)}، اضيف {added}، تحدث {updated}، UNKNOWN {unknown_total}، محذوف {sum(dropped.values())}", ip)
+    except Exception as exc:
+        logger.exception("gpkg import failed")
+        await set_job(job_id, status="failed", phase="failed", message=str(exc))
+    finally:
+        with suppress(Exception):
+            await gridfs.delete(file_id)
 
 
 async def new_job(kind: str, layer: str, filename: str) -> str:
@@ -411,6 +540,15 @@ async def nearest_cabinets(lat: float, lng: float, limit: int = Query(3, ge=1, l
     return found[:limit]
 
 
+@public.get("/cabinets/list")
+async def cabinets_list(q: str = "", page: int = Query(1, ge=1), limit: int = Query(50, ge=1, le=200)):
+    filt = {"key": {"$regex": re.escape(norm_key(q))}} if q.strip() else {}
+    fields = {"_id": 0, "cab_id": 1, "name": 1, "key": 1, "lat": 1, "lng": 1, "poles_count": 1, "fats_count": 1, "handholes_count": 1}
+    total = await db.cabinets.count_documents(filt)
+    items = await db.cabinets.find(filt, fields).sort("key", 1).skip((page - 1) * limit).limit(limit).to_list(limit)
+    return {"total": total, "items": items}
+
+
 @public.get("/cabinets/{cab_id}/full")
 async def cabinet_full(cab_id: str):
     k = norm_key(cab_id)
@@ -420,6 +558,7 @@ async def cabinet_full(cab_id: str):
     out = {"cabinet": cab}
     for layer in ELEMENT_LAYERS:
         out[layer] = await db[layer].find({"cab_key": k}, PROJ).sort("key", 1).to_list(5000)
+    out["cables"] = await db.cables.find({"cab_key": k}, PROJ).to_list(2000)
     return out
 
 
@@ -445,8 +584,43 @@ async def create_item(layer: str, body: dict, request: Request):
         raise HTTPException(409, "المعرف موجود مسبقاً")
     ts = now().isoformat()
     await db[layer].insert_one({**doc, "created_at": ts, "updated_at": ts})
+    await refresh_counts([doc["cab_key"]])
     await add_log("create", layer, doc[LAYERS[layer]["id"]], "اضافة عنصر", client_ip(request))
     return await db[layer].find_one({"key": doc["key"]}, PROJ)
+
+
+@api.post("/gpkg/upload")
+async def gpkg_upload(file: UploadFile = File(...)):
+    if not (file.filename or "").lower().endswith(".gpkg"):
+        raise HTTPException(400, "يرجى رفع ملف GeoPackage بصيغة .gpkg فقط")
+    upload_id = uuid.uuid4().hex
+    data = await file.read()
+    try:
+        layers = await asyncio.to_thread(gpkg.list_layers, data)
+    except Exception as exc:
+        raise HTTPException(400, f"تعذر قراءة ملف GPKG: {exc}")
+    await gridfs.upload_from_stream(upload_id, data, metadata={"filename": file.filename, "at": now().isoformat()})
+    return {"upload_id": upload_id, "filename": file.filename, "layers": layers}
+
+
+class GpkgImportIn(BaseModel):
+    upload_id: str
+    mapping: dict[str, str]
+
+
+@api.post("/gpkg/import")
+async def gpkg_import(body: GpkgImportIn, request: Request):
+    if not re.fullmatch(r"[0-9a-f]{32}", body.upload_id):
+        raise HTTPException(400, "معرف غير صالح")
+    files = await gridfs.find({"filename": body.upload_id}).to_list(1)
+    if not files:
+        raise HTTPException(404, "الملف غير موجود، ارفعه من جديد")
+    if not any(k in gpkg.KINDS for k in body.mapping.values()):
+        raise HTTPException(400, "اختر طبقة واحدة على الاقل")
+    name = (files[0].get("metadata") or {}).get("filename", "Layers.gpkg")
+    job_id = await new_job("gpkg", "", name)
+    spawn(run_gpkg(job_id, files[0]["_id"], name, body.mapping, client_ip(request)))
+    return {"job_id": job_id}
 
 
 @api.put("/layers/{layer}/{item_key}")
@@ -461,6 +635,7 @@ async def update_item(layer: str, item_key: str, body: dict, request: Request):
     if doc["key"] != old["key"] and await db[layer].find_one({"key": doc["key"]}):
         raise HTTPException(409, "المعرف موجود مسبقاً")
     await db[layer].update_one({"key": old["key"]}, {"$set": {**doc, "updated_at": now().isoformat()}})
+    await refresh_counts(list({doc["cab_key"], old.get("cab_key", "")}))
     changes = [f"{f}: من {old.get(f)} الى {doc.get(f)}" for f in LAYERS[layer]["fields"] if str(old.get(f)) != str(doc.get(f))]
     await add_log("update", layer, doc[LAYERS[layer]["id"]], "، ".join(changes)[:1000] or "بدون تغيير", client_ip(request))
     return await db[layer].find_one({"key": doc["key"]}, PROJ)
@@ -552,7 +727,12 @@ async def backup(request: Request):
                 yield ("" if first else ",") + json.dumps({f: d.get(f, "") for f in LAYERS[layer]["fields"]}, ensure_ascii=False)
                 first = False
             yield "]"
-        yield "}"
+        yield ',"cables":['
+        first = True
+        async for d in db.cables.find({}, PROJ):
+            yield ("" if first else ",") + json.dumps({f: d.get(f, "") for f in CABLE_FIELDS}, ensure_ascii=False)
+            first = False
+        yield "]}"
 
     name = f"fiber_backup_{now().strftime('%Y%m%d_%H%M')}.json"
     return StreamingResponse(gen(), media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{name}"'})
@@ -638,6 +818,10 @@ app.add_middleware(
 async def startup():
     await seed_admin()
     await seed_data()
+    for layer in LAYERS:
+        await db[layer].update_many({"cabinet_id": {"$exists": False}}, [{"$set": {"cabinet_id": "$cab_key"}}])
+    if await db.cabinets.count_documents({"poles_count": {"$exists": False}}, limit=1):
+        await refresh_counts()
     app.state.index_task = asyncio.create_task(ensure_indexes())
 
 

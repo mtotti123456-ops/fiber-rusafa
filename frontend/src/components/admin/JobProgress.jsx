@@ -38,8 +38,8 @@ const Stat = ({ label, value, tone, id }) => (
 export function JobProgress({ job, uploadPct }) {
   if (!job && uploadPct == null) return null;
   const writing = job && job.total ? Math.round((job.processed / job.total) * 100) : 0;
-  const pct = !job ? uploadPct : job.status === "done" ? 100 : job.phase === "parsing" ? 0 : writing;
-  const label = !job ? `رفع الملف ${uploadPct}%` : job.status === "done" ? "اكتمل" : job.status === "failed" ? "فشل" : job.phase === "parsing" ? "قراءة وتنظيف الملف..." : `حفظ الدفعات ${job.processed} / ${job.total}`;
+  const pct = !job ? uploadPct : job.status === "done" ? 100 : ["parsing", "reading"].includes(job.phase) ? 0 : writing;
+  const label = !job ? `رفع الملف ${uploadPct}%` : job.status === "done" ? "اكتمل" : job.status === "failed" ? "فشل" : job.phase === "parsing" ? "قراءة وتنظيف الملف..." : job.phase === "reading" ? job.message : `حفظ الدفعات ${job.processed} / ${job.total} (${writing}%)`;
   return (
     <div className="space-y-3 rise-in" data-testid="job-progress">
       <div className="flex items-center gap-2 text-sm font-semibold text-slate-700">

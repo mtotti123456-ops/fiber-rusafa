@@ -22,6 +22,8 @@ const ICON = {
   handholes: (it) => holeIcon(it.hole_no || it.hole_id),
 };
 
+const visibleCables = (cables, elements) => (elements.some((e) => e.layer === "poles") ? cables : []);
+
 function FitTo({ cabinet, elements }) {
   const map = useMap();
   useEffect(() => {
@@ -51,7 +53,7 @@ function AutoResize() {
   return null;
 }
 
-function NetworkLines({ cabinet, elements }) {
+function NetworkLines({ cabinet, elements, cables }) {
   const c = [cabinet.lat, cabinet.lng];
   const of = (l) => elements.filter((e) => e.layer === l).map((e) => e.item);
   const poles = of("poles");
@@ -59,7 +61,11 @@ function NetworkLines({ cabinet, elements }) {
   const byNo = new Map(poles.map((p) => [nk(p.pole_no), p]));
   return (
     <>
-      {chain.length > 1 && <Polyline positions={chain} interactive={false} pathOptions={{ color: "#16a34a", weight: 4.5, opacity: 0.95 }} />}
+      {cables.length > 0
+        ? cables.flatMap((cb) => cb.lines.map((ln, i) => (
+          <Polyline key={`cl-${cb.key}-${i}`} positions={ln} interactive={false} pathOptions={{ color: "#16a34a", weight: 4.5, opacity: 0.95 }} />
+        )))
+        : chain.length > 1 && <Polyline positions={chain} interactive={false} pathOptions={{ color: "#16a34a", weight: 4.5, opacity: 0.95 }} />}
       {poles.map((p) => (
         <Polyline key={`cb-${p.key}`} positions={[c, [p.lat, p.lng]]} interactive={false} pathOptions={{ color: "#2563eb", weight: 2.5, opacity: 0.85, dashArray: "8 5" }} />
       ))}
@@ -86,7 +92,7 @@ function MyPosition({ pos }) {
   );
 }
 
-export function MapView({ cabinet, elements, basemap, focus, myPos, selected, onSelect, measure, mapRef }) {
+export function MapView({ cabinet, elements, cables = [], basemap, focus, myPos, selected, onSelect, measure, mapRef }) {
   const tile = TILES[basemap];
   const m = measure.active;
   return (
@@ -97,7 +103,7 @@ export function MapView({ cabinet, elements, basemap, focus, myPos, selected, on
         <AutoResize />
         <FitTo cabinet={cabinet} elements={elements} />
         <FocusOn focus={focus} />
-        {cabinet && <NetworkLines cabinet={cabinet} elements={elements} />}
+        {cabinet && <NetworkLines cabinet={cabinet} elements={elements} cables={visibleCables(cables, elements)} />}
         {cabinet && elements.map(({ layer, item }) => (
           <Marker key={`${layer}-${item.key}-${m}`} position={[item.lat, item.lng]} icon={ICON[layer](item)} interactive={!m}
             eventHandlers={{ click: () => onSelect({ layer, item }) }} />

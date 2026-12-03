@@ -13,6 +13,8 @@ import { LocateButton, NearestCard } from "@/components/LocateButton";
 import { MapMenu } from "@/components/MapMenu";
 import { SelectedCard } from "@/components/SelectedCard";
 import { MeasureOverlay } from "@/components/MeasureTool";
+import { CabinetList } from "@/components/CabinetList";
+import { CabinetSummaryBar } from "@/components/CabinetSummaryBar";
 
 function useOnline() {
   const [online, setOnline] = useState(navigator.onLine);
@@ -126,13 +128,17 @@ export default function MapPage() {
     <div className="flex flex-col h-[100dvh]" data-testid="map-page">
       {isAdmin && <AdminBanner />}
       <div ref={scrollRef} className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
-        {data && (
+        {data ? (
           <aside className="order-2 lg:order-1 lg:w-[420px] lg:shrink-0 lg:overflow-y-auto bg-slate-50 lg:border-s border-slate-200">
             <ElementsList data={data} elements={elements} onFocus={onFocus} />
           </aside>
+        ) : (
+          <aside className="order-2 lg:order-1 lg:w-[400px] lg:shrink-0 lg:overflow-y-auto bg-slate-50 lg:border-s border-slate-200">
+            <CabinetList onSelect={selectCab} />
+          </aside>
         )}
-        <div className={`relative isolate order-1 lg:order-2 lg:flex-1 lg:h-auto ${data ? "h-[68dvh] shrink-0" : "flex-1 min-h-[400px]"}`}>
-          <MapView cabinet={data?.cabinet} elements={elements} basemap={basemap} focus={focus} myPos={myPos}
+        <div className={`relative isolate order-1 lg:order-2 lg:flex-1 lg:h-auto shrink-0 ${data ? "h-[68dvh]" : "h-[52dvh]"}`}>
+          <MapView cabinet={data?.cabinet} elements={elements} cables={data?.cables} basemap={basemap} focus={focus} myPos={myPos}
             selected={selected} onSelect={(s) => { setNearest(null); setSelected(s); }} measure={measure} mapRef={mapRef} />
           {loading && (
             <div className="absolute inset-0 z-[999] bg-white/40 flex items-center justify-center" data-testid="map-loading">
@@ -161,6 +167,9 @@ export default function MapPage() {
                   </div>
                 )}
                 {searchOpen && <SearchBox initial={cab} onSelect={selectCab} />}
+                {data && !searchOpen && (
+                  <CabinetSummaryBar data={data} onClear={() => { setParams({}); setSelected(null); setSearchOpen(true); }} />
+                )}
               </div>
               <div className="absolute bottom-3 inset-x-3 z-[1001] flex flex-col gap-2 pointer-events-none">
                 {!selected && (
