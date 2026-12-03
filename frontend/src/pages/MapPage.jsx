@@ -9,7 +9,8 @@ import { AdminBanner } from "@/components/AppHeader";
 import { SearchBox } from "@/components/SearchBox";
 import { MapView, TILES } from "@/components/MapView";
 import { ElementsList } from "@/components/ElementsList";
-import { LiveLocationButton, NearestCard } from "@/components/LocateButton";
+import { LiveLocationButton, LiveNearestPill, NearestCard } from "@/components/LocateButton";
+import { dist } from "@/lib/geo";
 import { MapMenu } from "@/components/MapMenu";
 import { SelectedCard } from "@/components/SelectedCard";
 import { MeasureOverlay } from "@/components/MeasureTool";
@@ -44,6 +45,25 @@ function useMeasure() {
   };
 }
 
+const ARRIVE_M = 20;
+const RESET_M = 40;
+
+function useArrival(target, distance) {
+  const [arrivedKey, setArrivedKey] = useState(null);
+  const key = target?.key;
+  useEffect(() => {
+    if (!key || distance == null) return;
+    if (distance <= ARRIVE_M && arrivedKey !== key) {
+      setArrivedKey(key);
+      toast.success(`وصلت للكابينة ${target.cab_id}`, { description: `على بعد ${Math.round(distance)} م`, duration: 6000 });
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    } else if (distance > RESET_M && arrivedKey === key) {
+      setArrivedKey(null);
+    }
+  }, [key, distance, arrivedKey, target?.cab_id]);
+  return !!key && arrivedKey === key;
+}
+
 const roundBtn = "w-12 h-12 rounded-full shadow-lg inline-flex items-center justify-center active:scale-95 transition-transform";
 
 export default function MapPage() {
@@ -61,6 +81,9 @@ export default function MapPage() {
   const [live, setLive] = useState(false);
   const [follow, setFollow] = useState(false);
   const stopFollow = useCallback(() => setFollow(false), []);
+  const target = live ? nearest?.[0] : null;
+  const liveDist = target && myPos ? dist([myPos.lat, myPos.lng], [target.lat, target.lng]) : null;
+  const arrived = useArrival(target, liveDist);
   const [selected, setSelected] = useState(null);
   const [searchOpen, setSearchOpen] = useState(!cab);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -189,7 +212,10 @@ export default function MapPage() {
                 )}
               </div>
               <div className="absolute bottom-3 inset-x-3 z-[1001] flex flex-col gap-2 pointer-events-none">
-                {nearest && !selected && (
+                {target && !selected && (
+                  <div className="pointer-events-auto max-w-md w-full"><LiveNearestPill cab={target} distance={liveDist} arrived={arrived} onSelect={selectCab} onClose={() => setNearest(null)} /></div>
+                )}
+                {nearest && !live && !selected && (
                   <div className="pointer-events-auto max-w-md"><NearestCard items={nearest} onSelect={selectCab} onClose={() => setNearest(null)} /></div>
                 )}
                 {selected && (

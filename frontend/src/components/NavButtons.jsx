@@ -1,4 +1,4 @@
-const WazeIcon = () => (
+export const WazeIcon = () => (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M5 16.2c-1.4-.5-2.4-1.7-2.4-3h1.3c0-4.5 3.6-8.2 8.4-8.2 4.7 0 8.6 3.6 8.6 8 0 3.3-2.3 5.8-5.3 6.6" />
     <path d="M9.6 19.7c1.4.3 2.8.4 4.2.2" />
@@ -10,7 +10,7 @@ const WazeIcon = () => (
   </svg>
 );
 
-const MapsIcon = () => (
+export const MapsIcon = () => (
   <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
     <path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.6A2.6 2.6 0 1 1 12 6.4a2.6 2.6 0 0 1 0 5.2Z" />
   </svg>

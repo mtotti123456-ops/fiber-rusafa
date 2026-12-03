@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { LocateFixed, Loader2, X } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
 import { fmtDistance } from "@/lib/offline";
-import { NavButtons } from "@/components/NavButtons";
+import { NavButtons, WazeIcon, MapsIcon, wazeUrl, gmapsUrl } from "@/components/NavButtons";
 
 const GEO_ERRORS = { 1: "تم رفض صلاحية الموقع، فعّلها من اعدادات المتصفح", 2: "تعذر تحديد الموقع", 3: "انتهت مهلة تحديد الموقع" };
 
@@ -135,6 +135,25 @@ export function LocateButton({ onPosition, variant = "dark", withNearest = true,
       className={`w-12 h-12 rounded-full text-white shadow-lg inline-flex items-center justify-center active:scale-95 transition-transform ${variant === "blue" ? "bg-blue-600" : "bg-slate-900"}`}>
       {busy ? <Loader2 className="w-6 h-6 animate-spin" /> : <LocateFixed className="w-6 h-6" />}
     </button>
+  );
+}
+
+export function LiveNearestPill({ cab, distance, arrived, onSelect, onClose }) {
+  const icon = "w-10 h-10 shrink-0 rounded-full inline-flex items-center justify-center active:scale-95 transition-transform";
+  return (
+    <div className={`glass rounded-full border shadow-xl ps-1.5 pe-1.5 py-1.5 flex items-center gap-2 rise-in ${arrived ? "border-[#39ff14] neon-glow" : "border-slate-200"}`} data-testid="live-nearest-pill">
+      <button onClick={onClose} className="w-9 h-9 shrink-0 rounded-full hover:bg-slate-100 inline-flex items-center justify-center" data-testid="live-nearest-close-btn" aria-label="اغلاق">
+        <X className="w-4 h-4" />
+      </button>
+      <button onClick={() => onSelect(cab.cab_id)} className="min-w-0 flex-1 flex items-center gap-2 text-right" data-testid="live-nearest-select">
+        <span className="mono-id text-slate-900 truncate">{cab.cab_id}</span>
+        <span className="ms-auto text-sm font-bold text-sky-800 whitespace-nowrap tabular-nums" data-testid="live-nearest-distance">
+          {arrived ? "وصلت" : fmtDistance(Math.round(distance))}
+        </span>
+      </button>
+      <a href={wazeUrl(cab.lat, cab.lng)} target="_blank" rel="noopener noreferrer" className={`${icon} bg-[#33ccff]`} style={{ color: "#06263a" }} data-testid="live-nearest-waze-btn" aria-label="Waze"><WazeIcon /></a>
+      <a href={gmapsUrl(cab.lat, cab.lng)} target="_blank" rel="noopener noreferrer" className={`${icon} bg-[#16a34a]`} style={{ color: "#fff" }} data-testid="live-nearest-gmaps-btn" aria-label="Google Maps"><MapsIcon /></a>
+    </div>
   );
 }
 
