@@ -4,7 +4,7 @@ export const LAYERS = {
     fields: ["cab_id", "name", "lat", "lng", "slots", "ring", "install_status", "activation", "province", "notes"],
   },
   poles: {
-    label: "الاعمدة", single: "عمود", id: "pole_id", no: "pole_no", color: "#2563eb", icon: "pole",
+    label: "الاعمدة", single: "عمود", id: "pole_id", no: "pole_no", color: "#15803d", icon: "pole",
     fields: ["pole_id", "pole_no", "lat", "lng", "cab_id", "status", "province"],
   },
   fats: {
@@ -12,7 +12,7 @@ export const LAYERS = {
     fields: ["fat_id", "fat_no", "lat", "lng", "cab_id", "slot", "port", "pole_no", "status", "fat_type"],
   },
   handholes: {
-    label: "الحفر اليدوية", single: "حفرة يدوية", id: "hole_id", no: "hole_no", color: "#ea580c", icon: "hole",
+    label: "الحفر اليدوية", single: "حفرة يدوية", id: "hole_id", no: "hole_no", color: "#dc2626", icon: "hole",
     fields: ["hole_id", "hole_no", "lat", "lng", "cab_id", "type", "subtype", "material"],
   },
 };

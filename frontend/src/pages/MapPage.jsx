@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Loader2, MapPinned, WifiOff } from "lucide-react";
+import { Loader2, WifiOff, Menu, Search, Ruler, X } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
 import { ELEMENT_LAYERS, isActive } from "@/lib/layers";
-import { AppHeader } from "@/components/AppHeader";
+import { useAuth } from "@/context/AuthContext";
+import { AdminBanner } from "@/components/AppHeader";
 import { SearchBox } from "@/components/SearchBox";
-import { MapControls } from "@/components/MapControls";
 import { MapView, TILES } from "@/components/MapView";
 import { ElementsList } from "@/components/ElementsList";
 import { LocateButton, NearestCard } from "@/components/LocateButton";
-import { OfflineSaveButton } from "@/components/OfflineSaveButton";
+import { MapMenu } from "@/components/MapMenu";
+import { SelectedCard } from "@/components/SelectedCard";
+import { MeasureOverlay } from "@/components/MeasureTool";
 
 function useOnline() {
   const [online, setOnline] = useState(navigator.onLine);
@@ -24,7 +26,26 @@ function useOnline() {
   return online;
 }
 
+function useMeasure() {
+  const [active, setActive] = useState(false);
+  const [points, setPoints] = useState([]);
+  const [closed, setClosed] = useState(false);
+  const [target, setTarget] = useState(null);
+  const clear = () => { setPoints([]); setClosed(false); };
+  return {
+    active, points, closed, target, setTarget, clear,
+    start: () => { clear(); setTarget(null); setActive(true); },
+    stop: () => { clear(); setActive(false); },
+    addPoint: (p) => setPoints((ps) => [...ps, p]),
+    undo: () => { setClosed(false); setPoints((ps) => ps.slice(0, -1)); },
+    closeShape: () => setClosed(true),
+  };
+}
+
+const roundBtn = "w-12 h-12 rounded-full shadow-lg inline-flex items-center justify-center active:scale-95 transition-transform";
+
 export default function MapPage() {
+  const { isAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
   const cab = params.get("cab") || "";
   const [data, setData] = useState(null);
@@ -33,29 +54,18 @@ export default function MapPage() {
   const [visible, setVisible] = useState({ poles: true, fats: true, handholes: true });
   const [fatFilter, setFatFilter] = useState("all");
   const [focus, setFocus] = useState(null);
-  const scrollRef = useRef(null);
   const [myPos, setMyPos] = useState(null);
   const [nearest, setNearest] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [searchOpen, setSearchOpen] = useState(!cab);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const measure = useMeasure();
+  const mapRef = useRef(null);
+  const scrollRef = useRef(null);
   const online = useOnline();
 
-  const onPosition = (pos, items) => {
-    setMyPos(pos);
-    setNearest(items);
-    const pts = [[pos.lat, pos.lng], ...items.slice(0, 1).map((c) => [c.lat, c.lng])];
-    const mid = pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
-    setFocus({ lat: mid[0], lng: mid[1], zoom: 15, n: Date.now() });
-  };
-
-  const selectCab = (id) => {
-    setNearest(null);
-    setParams({ cab: id });
-  };
-
-  const savePoints = data
-    ? [[data.cabinet.lat, data.cabinet.lng], ...ELEMENT_LAYERS.flatMap((l) => data[l].map((it) => [it.lat, it.lng]))]
-    : myPos ? [[myPos.lat, myPos.lng]] : null;
-
   useEffect(() => {
+    setSelected(null);
     if (!cab) {
       setData(null);
       return;
@@ -74,54 +84,103 @@ export default function MapPage() {
       .map((item) => ({ layer: l, item })));
   }, [data, visible, fatFilter]);
 
+  const savePoints = data
+    ? [[data.cabinet.lat, data.cabinet.lng], ...ELEMENT_LAYERS.flatMap((l) => data[l].map((it) => [it.lat, it.lng]))]
+    : myPos ? [[myPos.lat, myPos.lng]] : null;
+
   const onFocus = (layer, item) => {
     scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-    setFocus({ ref: `${layer}:${item.key}`, lat: item.lat, lng: item.lng, n: Date.now() });
+    setFocus({ lat: item.lat, lng: item.lng, n: Date.now() });
+    setSelected({ layer, item });
   };
+
+  const onPosition = (pos, items) => {
+    setMyPos(pos);
+    if (!items) {
+      setFocus({ lat: pos.lat, lng: pos.lng, zoom: 18, n: Date.now() });
+      return;
+    }
+    setSelected(null);
+    setNearest(items);
+    const pts = [[pos.lat, pos.lng], ...items.slice(0, 1).map((c) => [c.lat, c.lng])];
+    const mid = pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
+    setFocus({ lat: mid[0], lng: mid[1], zoom: 15, n: Date.now() });
+  };
+
+  const selectCab = (id) => {
+    setNearest(null);
+    setSearchOpen(false);
+    setParams({ cab: id });
+  };
+
+  const startMeasure = () => {
+    setSelected(null);
+    setNearest(null);
+    setSearchOpen(false);
+    measure.start();
+  };
+
+  const controls = { basemap, setBasemap, visible, setVisible, fatFilter, setFatFilter };
 
   return (
     <div className="flex flex-col h-[100dvh]" data-testid="map-page">
-      <AppHeader />
+      {isAdmin && <AdminBanner />}
       <div ref={scrollRef} className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
         {data && (
           <aside className="order-2 lg:order-1 lg:w-[420px] lg:shrink-0 lg:overflow-y-auto bg-slate-50 lg:border-s border-slate-200">
             <ElementsList data={data} elements={elements} onFocus={onFocus} />
           </aside>
         )}
-        <div className={`relative order-1 lg:order-2 lg:flex-1 lg:h-auto ${data ? "h-[62dvh] shrink-0" : "flex-1 min-h-[400px]"}`}>
-          <MapView cabinet={data?.cabinet} elements={elements} basemap={basemap} focus={focus} myPos={myPos} />
-          <div className="absolute top-3 inset-x-3 z-[1000] space-y-2 max-w-2xl">
-            {!online && (
-              <div className="rounded-xl bg-amber-100 text-amber-900 text-sm font-semibold px-3 py-2 flex items-center gap-2 shadow" data-testid="offline-banner">
-                <WifiOff className="w-4 h-4" /> بدون انترنت - تظهر الخرائط والكابينات المحفوظة فقط
-              </div>
-            )}
-            <SearchBox initial={cab} onSelect={selectCab} />
-            <MapControls basemap={basemap} setBasemap={setBasemap} visible={visible} setVisible={setVisible}
-              fatFilter={fatFilter} setFatFilter={setFatFilter} />
-          </div>
+        <div className={`relative isolate order-1 lg:order-2 lg:flex-1 lg:h-auto ${data ? "h-[68dvh] shrink-0" : "flex-1 min-h-[400px]"}`}>
+          <MapView cabinet={data?.cabinet} elements={elements} basemap={basemap} focus={focus} myPos={myPos}
+            selected={selected} onSelect={(s) => { setNearest(null); setSelected(s); }} measure={measure} mapRef={mapRef} />
           {loading && (
             <div className="absolute inset-0 z-[999] bg-white/40 flex items-center justify-center" data-testid="map-loading">
               <Loader2 className="w-8 h-8 animate-spin text-sky-700" />
             </div>
           )}
-          <div className="absolute bottom-3 right-3 left-14 z-[1000] flex flex-col gap-2 pointer-events-none max-w-md">
-            <div className="flex flex-wrap gap-2 pointer-events-auto">
-              <LocateButton onPosition={onPosition} />
-              {savePoints && <OfflineSaveButton points={savePoints} template={TILES[basemap].url} />}
-            </div>
-            {nearest && (
-              <div className="pointer-events-auto -ms-0 -me-11"><NearestCard items={nearest} onSelect={selectCab} onClose={() => setNearest(null)} /></div>
-            )}
-            {!data && !loading && !nearest && (
-              <div className="pointer-events-auto glass rounded-2xl border border-slate-200 shadow-lg p-4 flex items-center gap-3 rise-in" data-testid="map-empty-hint">
-                <MapPinned className="w-8 h-8 text-[#dc2626] shrink-0" />
-                <p className="text-sm text-slate-700">ابحث عن رقم الكابينة او اضغط "موقعي" لعرض اقرب كابينة اليك.</p>
+          {measure.active ? (
+            <MeasureOverlay measure={measure} mapRef={mapRef} onExit={measure.stop} onLocate={onPosition} />
+          ) : (
+            <>
+              <button onClick={() => setMenuOpen(true)} className={`${roundBtn} absolute top-3 right-3 z-[1001] bg-white text-slate-900`} data-testid="map-menu-btn" aria-label="القائمة">
+                <Menu className="w-6 h-6" />
+              </button>
+              <div className="absolute top-3 left-3 z-[1001] flex gap-2" dir="ltr">
+                <button onClick={() => setSearchOpen(!searchOpen)} className={`${roundBtn} bg-[#16a34a] text-white`} data-testid="search-toggle-btn" aria-label="بحث">
+                  {searchOpen ? <X className="w-6 h-6" /> : <Search className="w-6 h-6" />}
+                </button>
+                <button onClick={startMeasure} className={`${roundBtn} bg-slate-900 text-white`} data-testid="measure-tool-btn" aria-label="قياس المسافة">
+                  <Ruler className="w-6 h-6" />
+                </button>
               </div>
-            )}
-          </div>
+              <div className="absolute top-[72px] inset-x-3 z-[1001] space-y-2 max-w-xl mx-auto">
+                {!online && (
+                  <div className="rounded-xl bg-amber-100 text-amber-900 text-sm font-semibold px-3 py-2 flex items-center gap-2 shadow" data-testid="offline-banner">
+                    <WifiOff className="w-4 h-4" /> بدون انترنت - تظهر الخرائط والكابينات المحفوظة فقط
+                  </div>
+                )}
+                {searchOpen && <SearchBox initial={cab} onSelect={selectCab} />}
+              </div>
+              <div className="absolute bottom-3 inset-x-3 z-[1001] flex flex-col gap-2 pointer-events-none">
+                {!selected && (
+                  <div className="pointer-events-auto self-end" dir="ltr">
+                    <LocateButton onPosition={onPosition} />
+                  </div>
+                )}
+                {nearest && !selected && (
+                  <div className="pointer-events-auto max-w-md"><NearestCard items={nearest} onSelect={selectCab} onClose={() => setNearest(null)} /></div>
+                )}
+                {selected && (
+                  <div className="pointer-events-auto max-w-md w-full mb-6"><SelectedCard selected={selected} onClose={() => setSelected(null)} /></div>
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
+      <MapMenu open={menuOpen} onOpenChange={setMenuOpen} isAdmin={isAdmin} controls={controls}
+        savePoints={savePoints} template={TILES[basemap].url} cabinet={data?.cabinet} />
     </div>
   );
 }

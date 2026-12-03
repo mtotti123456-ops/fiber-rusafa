@@ -1,5 +1,6 @@
 import { LAYERS, FIELD_LABELS, fmtCoord } from "@/lib/layers";
 import { NavButtons } from "@/components/NavButtons";
+import { LayerGlyph } from "@/components/LayerGlyph";
 
 export function InfoPopup({ layer, item }) {
   const cfg = LAYERS[layer];
@@ -7,7 +8,7 @@ export function InfoPopup({ layer, item }) {
   return (
     <div data-testid={`popup-${layer}-${item.key}`} className="space-y-2">
       <div className="flex items-center gap-2">
-        <span className="w-3 h-3 rounded-full" style={{ background: cfg.color }} />
+        <LayerGlyph layer={layer} item={item} size={14} />
         <span className="font-bold text-slate-900">{cfg.single}</span>
         <span className="mono-id text-slate-900">{item[cfg.no] || item[cfg.id]}</span>
       </div>

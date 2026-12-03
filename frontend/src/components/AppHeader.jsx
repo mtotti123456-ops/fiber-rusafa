@@ -5,7 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 const linkCls = (active) =>
   `h-10 px-3 rounded-lg inline-flex items-center gap-1.5 text-sm font-semibold transition-colors ${active ? "bg-white/15" : "hover:bg-white/10"}`;
 
-function AdminBanner() {
+export function AdminBanner() {
   const { logout } = useAuth();
   return (
     <div className="shrink-0 bg-amber-400 text-amber-950 px-3 py-1.5 flex items-center gap-2 z-[1100]" data-testid="admin-mode-banner">

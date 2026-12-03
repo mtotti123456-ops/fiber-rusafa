@@ -1,26 +1,39 @@
 import L from "leaflet";
 
-const SVG = {
-  cabinet: '<rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M9 7.5h6M9 11h6M9 14.5h6"/><circle cx="12" cy="18" r=".8" fill="#fff"/>',
-  pole: '<path d="M12 3v18M7 7h10M8.5 11h7"/><path d="M9 21h6"/>',
-  fat: '<rect x="5" y="5" width="14" height="14" rx="2.5"/><circle cx="9.5" cy="10" r="1" fill="#fff"/><circle cx="14.5" cy="10" r="1" fill="#fff"/><circle cx="9.5" cy="14.5" r="1" fill="#fff"/><circle cx="14.5" cy="14.5" r="1" fill="#fff"/>',
-  hole: '<circle cx="12" cy="12" r="7.5"/><path d="M7 10h10M7 14h10"/>',
-};
-
 const cache = new Map();
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-export function makeIcon(kind, color, size) {
-  const k = `${kind}-${color}-${size}`;
-  if (cache.has(k)) return cache.get(k);
-  const cls = kind === "cabinet" ? "fmk fmk-cab" : "fmk";
-  const s = Math.round(size * 0.62);
-  const icon = L.divIcon({
-    className: "",
-    html: `<div class="${cls}" style="background:${color};width:${size}px;height:${size}px"><svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${SVG[kind]}</svg></div>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-    popupAnchor: [0, -size / 2],
-  });
-  cache.set(k, icon);
-  return icon;
+function cached(key, build) {
+  if (!cache.has(key)) cache.set(key, build());
+  return cache.get(key);
 }
+
+const hit = (inner, label, cls = "") =>
+  `<div class="mk ${cls}">${label != null ? `<span class="mk-lbl">${esc(label)}</span>` : ""}${inner}</div>`;
+
+const base = { className: "", iconSize: [28, 28], iconAnchor: [14, 14] };
+
+export const poleIcon = (label) =>
+  cached(`p|${label}`, () => L.divIcon({
+    ...base,
+    html: hit('<svg width="16" height="14" viewBox="0 0 16 14"><path d="M8 1 L15 13 H1 Z" fill="#16a34a" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>', label),
+  }));
+
+export const fatIcon = (label, active) =>
+  cached(`f|${label}|${active}`, () => L.divIcon({
+    ...base,
+    html: hit(`<span class="mk-sq" style="background:${active ? "#16a34a" : "#64748b"}"></span>`, label, active ? "mk-fat" : "mk-fat mk-off"),
+  }));
+
+export const holeIcon = (label) =>
+  cached(`h|${label}`, () => L.divIcon({ ...base, html: hit('<span class="mk-hole"></span>', label, "mk-h") }));
+
+export const cabinetIcon = (label) =>
+  cached(`c|${label}`, () => L.divIcon({
+    className: "",
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+    html: `<div class="mk mk-cab"><span class="mk-cab-lbl">${esc(label)}</span><span class="mk-cab-box"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M9 8h6M9 12h6M9 16h6"/></svg></span></div>`,
+  }));
+
+export const vertexIcon = L.divIcon({ className: "", iconSize: [14, 14], iconAnchor: [7, 7], html: '<div class="mk-vtx"></div>' });

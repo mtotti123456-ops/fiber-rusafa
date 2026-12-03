@@ -7,7 +7,7 @@ import { NavButtons } from "@/components/NavButtons";
 
 const GEO_ERRORS = { 1: "تم رفض صلاحية الموقع، فعّلها من اعدادات المتصفح", 2: "تعذر تحديد الموقع", 3: "انتهت مهلة تحديد الموقع" };
 
-export function LocateButton({ onPosition }) {
+export function LocateButton({ onPosition, variant = "dark", withNearest = true, testid = "locate-me-btn" }) {
   const [busy, setBusy] = useState(false);
 
   const locate = () => {
@@ -16,6 +16,11 @@ export function LocateButton({ onPosition }) {
     navigator.geolocation.getCurrentPosition(
       async (p) => {
         const pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+        if (!withNearest) {
+          onPosition(pos, null);
+          setBusy(false);
+          return;
+        }
         try {
           const { data } = await api.get("/cabinets/nearest", { params: { lat: pos.lat, lng: pos.lng, limit: 3 } });
           onPosition(pos, data);
@@ -31,9 +36,9 @@ export function LocateButton({ onPosition }) {
   };
 
   return (
-    <button onClick={locate} disabled={busy} data-testid="locate-me-btn" aria-label="موقعي الحالي"
-      className="h-12 px-3 rounded-full bg-[#0369a1] text-white shadow-lg inline-flex items-center gap-1.5 text-sm font-semibold active:scale-95 transition-transform">
-      {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <LocateFixed className="w-5 h-5" />} موقعي
+    <button onClick={locate} disabled={busy} data-testid={testid} aria-label="موقعي الحالي" title="موقعي"
+      className={`w-12 h-12 rounded-full text-white shadow-lg inline-flex items-center justify-center active:scale-95 transition-transform ${variant === "blue" ? "bg-blue-600" : "bg-slate-900"}`}>
+      {busy ? <Loader2 className="w-6 h-6 animate-spin" /> : <LocateFixed className="w-6 h-6" />}
     </button>
   );
 }

@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { Crosshair, FileText } from "lucide-react";
-import { LAYERS, ELEMENT_LAYERS, elementColor, isActive } from "@/lib/layers";
+import { LAYERS, ELEMENT_LAYERS, isActive } from "@/lib/layers";
 import { NavButtons } from "@/components/NavButtons";
+import { LayerGlyph } from "@/components/LayerGlyph";
 
 function CountChips({ data }) {
   const fats = data.fats;
@@ -11,7 +12,7 @@ function CountChips({ data }) {
       {ELEMENT_LAYERS.map((l) => (
         <div key={l} className="rounded-xl border border-slate-200 bg-white p-2.5" data-testid={`count-${l}`}>
           <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-            <span className="w-2.5 h-2.5 rounded-full" style={{ background: LAYERS[l].color }} />{LAYERS[l].label}
+            <LayerGlyph layer={l} />{LAYERS[l].label}
           </div>
           <div className="text-2xl font-bold text-slate-900 tabular-nums">{data[l].length}</div>
           {l === "fats" && <div className="text-[11px] text-slate-500">فعال {active} · غير فعال {fats.length - active}</div>}
@@ -26,7 +27,7 @@ function ElementRow({ layer, item, onFocus }) {
   return (
     <li className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5" data-testid={`element-row-${layer}-${item.key}`}>
       <div className="flex items-center gap-2">
-        <span className="w-3 h-3 rounded-full shrink-0" style={{ background: elementColor(layer, item) }} />
+        <LayerGlyph layer={layer} item={item} />
         <span className="mono-id text-slate-900">{item[cfg.no] || item[cfg.id]}</span>
         <span className="text-xs text-slate-500 truncate">{item[cfg.id]}</span>
         {layer === "fats" && (
@@ -69,7 +70,7 @@ export function ElementsList({ data, elements, onFocus }) {
         return (
           <section key={l} data-testid={`list-section-${l}`}>
             <h3 className="text-sm font-bold text-slate-700 mb-2 flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ background: LAYERS[l].color }} />
+              <LayerGlyph layer={l} />
               {LAYERS[l].label} <span className="text-slate-400">({items.length})</span>
             </h3>
             <ul className="space-y-2">
