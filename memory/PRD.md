@@ -25,6 +25,12 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 - Access model changed per user: public read-only (map, search, nearest, cabinet details, nav buttons) without login; admin mode via header "دخول المدير" -> PIN screen (/login), banner "انت الآن بوضع المدير" + exit button; all management APIs admin-only (401); admin PIN now 11223344 (env ADMIN_PIN, DB hash updated)
 - Tested iteration_3: backend 68/68, frontend 100%
 
+## Implemented (2026-12-03, iteration 4)
+- Field-style map: no clustering, green triangle poles with permanent numbers, big cabinet label, green FAT squares (grey inactive), white/red handhole squares, green cable chain (poles sorted by numeric pole_no), blue dashed cabinet->pole lines, FAT->its pole lines; bottom selected card instead of popups; ☰ menu sheet (admin login, layers, filters, basemap, offline save, legend), green search toggle + black ruler top-left, black locate bottom-left, metric scale bottom-right
+- Measure tool (client-only): points by click/tap or center crosshair, live Length/Azimuth/Lat/Lon, undo, close shape -> area m², cancel/zoom/locate buttons
+- Tested iteration_4: frontend 100%
+- Assumption: no real cable-route data, so the green route follows pole number order
+
 ## Backlog
 - P1: verify proxy hop count (TRUSTED_PROXY_HOPS) on production domain
 - P1: upload size guard for very large files; .xls (old Excel) support

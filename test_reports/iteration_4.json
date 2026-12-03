@@ -1,0 +1,30 @@
+{
+  "summary": "Frontend-only test of the new field-style map and the measure tool, using Playwright at 1920px, at 390px, and in a 390px touch/mobile context. Everything requested passed. (1) Visitor /?cab=FBG1900: there is no clustering and no Leaflet popups. The map shows the cabinet label FBG1900; pole triangles P1-P3; FAT squares F1-F4, with F4 grey (rgb(100,116,139), class mk-off); and handholes H1 and H2 (white with a red border). Path strokes on the map: green chain and green FAT links (#16a34a x4), blue cabinet-to-pole lines (#2563eb x3), the grey inactive-FAT link and the red handhole links. Clicking the P2, F4, H1 and cabinet markers opens selected-card with the right info. The Waze and Google Maps hrefs contain the exact lat,lng (for example 33.3484,44.4282). The close button works. The 'عرض' button (focus-fats-FBG1900-F2) also opens the card. (2) Controls: map-menu-btn is at the top right, and search-toggle-btn (green) and measure-tool-btn are at the top left. The menu sheet contains admin-login-link (visitor) or menu-admin-link (admin), the layer toggles, the fat filters, basemap toggle, offline save, legend and cabinet details link. Applying the Inactive filter and hiding handholes left only P1-P3, F4 and the cabinet. The satellite toggle switched tiles to arcgis. Searching 'fbg 1902' navigated to ?cab=FBG1902 and closed the search box. (3) locate-me-btn (bottom left) with mocked geolocation showed nearest-card (FBG1900 59 m, then 3.6 km and 4.5 km). The scale bar is at the bottom right. (4) Measure tool on desktop: the close button reads 'Close measure tool', the crosshair is visible, and the normal controls are hidden. Hovering shows live Lat/Lon. Two points 300px apart horizontally showed 298.976 m; haversine of the displayed (rounded) coordinates gives 299.10 m, and azimuth was 90.00°. Clicking on the P2 marker added a vertex instead of opening the card. Undo works. With 3 points, close shape gave Area 44,694.5 m², matching the expected 44,693 m² for a 300px right triangle. Length switches to km (1.021 km, and 7.972 km after zooming out). Clicks after closing the shape add nothing. Cancel clears the points but stays in measure mode. Zoom-out took the scale from 50 m to 500 m, and zoom-in worked. measure-locate-btn centred exactly on the mocked location (33.3465, 44.4302) without showing nearest-card. Exit restores the normal controls and markers become clickable again. No POST/PUT/DELETE API requests were made while measuring. (5) Touch/mobile measure: matchMedia hover is false, so the info box follows the map centre. measure-add-center-btn adds a point, tapping the map adds a point, and the buttons are laid out correctly. (6) Admin regression: menu -> دخول المدير -> /login -> PIN 11223344 -> /admin. /api/stats returned 200. On the map page admin-mode-banner shows and the menu contains menu-admin-link. After logout /api/stats returns 401. No page errors in any run.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Map 390px (?cab=FBG1900)", "issues": ["After flyToBounds, the P3 marker and its label (top-left of the map) sit partly under the round search and measure buttons. The padding is a symmetric 60px. Use paddingTopLeft of about [70,80] so the top controls are cleared."]},
+      {"screen": "Map, all sizes", "issues": ["When poles are roughly in line with the cabinet (FBG1900 P1-P3), the blue cabinet-to-pole lines lie under the thicker green chain and are barely visible. This depends on the data, not a bug; you could draw the blue lines above the green chain or make them dashed."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "(Optional) On mobile, increase the top fitBounds padding so markers are not hidden under the search and measure buttons.",
+    "(Optional) Throttle the measure mousemove setTarget (for example with requestAnimationFrame), or memoise MapView and the markers. Right now every mouse move re-renders the whole MapPage, MapView and all markers, which may lag on cabinets with hundreds of elements."
+  ],
+  "critical_code_review_comments": [
+    "MeasureTool mousemove: setTarget lives in MapPage state, so every mousemove re-renders MapPage, ElementsList and MapView with all markers. It works with small data but should be throttled or isolated in its own state or context.",
+    "Marker keys include the measure flag, so every marker remounts on entering and leaving measure mode. This is acceptable but costly for large cabinets; marker.setInteractive is not available, so a CSS pointer-events toggle on the marker pane would be cheaper.",
+    "In mobile measure mode both the add-centre button and a tap on the map add points, while the live segment is drawn to the centre. Two input methods could confuse users; consider keeping only the add-centre button on touch.",
+    "polygonArea uses an equirectangular projection. That is accurate for field-sized areas but drifts for multi-km polygons. Acceptable."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "not retested (unchanged; 401 for visitor verified)", "frontend": "100%"},
+  "test_credentials": "Admin PIN 11223344 (works). Note: test_credentials.md still says the admin button is in the header; on the map page it is now in the ☰ menu (admin-login-link).",
+  "seed_data_creation": "None. No data was created and no wrong PINs were tried.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "FBG1900 has P1-P3, F1-F4 (F4 In-Active, shown grey) and H1-H2. Markers are .leaflet-marker-icon .mk divs; select one with .leaflet-marker-icon:has(.mk-lbl:text-is('P2')); the cabinet is .mk-cab. Headless desktop Chromium matches (hover:hover), so measure-info follows the mouse. For touch, create a new context with has_touch=True and is_mobile=True. The map container is 1500px wide at 1920px because of the 420px aside."
+}

@@ -27,7 +27,7 @@ function FitTo({ cabinet, elements }) {
   useEffect(() => {
     if (!cabinet) return;
     const pts = [[cabinet.lat, cabinet.lng], ...elements.map((e) => [e.item.lat, e.item.lng])];
-    if (pts.length > 1) map.flyToBounds(pts, { padding: [60, 60], maxZoom: 18, duration: 0.8 });
+    if (pts.length > 1) map.flyToBounds(pts, { paddingTopLeft: [70, 90], paddingBottomRight: [70, 60], maxZoom: 18, duration: 0.8 });
     else map.flyTo(pts[0], 17, { duration: 0.8 });
   }, [cabinet?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
@@ -59,10 +59,10 @@ function NetworkLines({ cabinet, elements }) {
   const byNo = new Map(poles.map((p) => [nk(p.pole_no), p]));
   return (
     <>
-      {poles.map((p) => (
-        <Polyline key={`cb-${p.key}`} positions={[c, [p.lat, p.lng]]} interactive={false} pathOptions={{ color: "#2563eb", weight: 2.5, opacity: 0.8 }} />
-      ))}
       {chain.length > 1 && <Polyline positions={chain} interactive={false} pathOptions={{ color: "#16a34a", weight: 4.5, opacity: 0.95 }} />}
+      {poles.map((p) => (
+        <Polyline key={`cb-${p.key}`} positions={[c, [p.lat, p.lng]]} interactive={false} pathOptions={{ color: "#2563eb", weight: 2.5, opacity: 0.85, dashArray: "8 5" }} />
+      ))}
       {of("fats").map((f) => {
         const p = byNo.get(nk(f.pole_no));
         return (
