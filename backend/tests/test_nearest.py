@@ -4,7 +4,7 @@ import pytest
 import requests
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL").rstrip("/")
-PIN = "193746"
+PIN = "11223344"
 
 
 @pytest.fixture(scope="module")
@@ -16,9 +16,9 @@ def client():
     return s
 
 
-def test_nearest_requires_auth():
+def test_nearest_is_public():  # public since iteration 3 access model
     r = requests.get(f"{BASE_URL}/api/cabinets/nearest", params={"lat": 33.333, "lng": 44.44})
-    assert r.status_code == 401
+    assert r.status_code == 200
 
 
 def test_nearest_sorted(client):

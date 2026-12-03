@@ -1,0 +1,23 @@
+{
+  "summary": "Tested the new public/admin access model end to end. Backend: added test_access_model.py with 22 tests: the public search/nearest/full endpoints return 200 without a cookie; 13 admin-only endpoints return 401 for visitors; the old PIN is rejected and the remaining-attempts count is returned; the cookie is httpOnly+Secure; admin endpoints work; a TEST_ pole was created and deleted; logout revokes access. The older regression suites were updated to the new PIN and the new public endpoints. All 68 backend tests pass. Frontend (Playwright, mobile and desktop): all checks pass. Visitor checks: the map loads directly with no PIN screen, 'fbg 1900' search works, element counts and the pole popup show, Waze/Google Maps links are correct, /cabinet/FBG1900 shows its 3 sections, nearest cabinets with mocked geolocation show 3 results, admin-login-link is visible, nav-admin-link and the banner are absent, /admin redirects to /login, and the back-to-map link works. Admin checks: the old PIN shows 'متبقي 4 محاولات', PIN 11223344 redirects to /admin, the banner text is correct, nav-admin-link shows, UI add and delete of a TEST_ pole works, and all tabs open. Logout checks: the banner disappears, the map and search still work, /api/stats returns 401, and /admin redirects to /login.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [{"screen": "Map (desktop, right after navigating from /admin)", "issues": ["Tiles were still gray in a screenshot taken right away. Almost certainly just tile loading time; tiles loaded fine in the other runs. Not a defect."]}]
+  },
+  "test_report_links": ["/app/backend/tests/test_access_model.py", "/app/backend/tests/test_fiber_api.py", "/app/backend/tests/test_nearest.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "seed_admin only seeds when db.settings 'admin' is missing, so changing ADMIN_PIN in .env has no effect on an existing DB (by design, but document it).",
+    "Visitor page load fires GET /api/auth/me which returns 401 (expected). This shows as a console network error on every visitor load. Harmless but noisy; you could return 200 {role:'visitor'} instead.",
+    "The global failed_logins limit (GLOBAL_MAX_FAILS) lets anyone lock the admin out from many IPs. It is a deliberate trade-off; just be aware of it."
+  ],
+  "updated_files": ["/app/backend/tests/test_access_model.py (new)", "/app/backend/tests/test_fiber_api.py (PIN -> 11223344; search/full removed from the 401 list)", "/app/backend/tests/test_nearest.py (PIN; nearest is now public)", "/app/memory/test_credentials.md (PIN updated to 11223344, public endpoints documented)"],
+  "success_rate": {"backend": "100% (68/68)", "frontend": "100%"},
+  "test_credentials": "Admin PIN 11223344. The old 193746 is rejected. test_credentials.md was out of date and has been updated.",
+  "seed_data_creation": "None. TEST_P_ACCESS and TEST_UI_P9 poles were created and deleted, and no TEST_ records remain. login_attempts and failed_logins were cleared after the wrong-PIN tests. The change-pin regression test restored 11223344.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run the backend tests with REACT_APP_BACKEND_URL exported and -n 0 (test_nearest needs the env var). Public endpoints: cabinets/search, cabinets/nearest, cabinets/{id}/full. Everything else needs the fiber_session cookie. The map panel uses the selected-cabinet-id testid; cabinet-info exists only on CabinetPage."
+}

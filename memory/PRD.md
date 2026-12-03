@@ -21,6 +21,10 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 - Offline: service worker caches map tiles (OSM/Esri, max 6000) as browsed, "حفظ المنطقة" pre-downloads tiles z13-18 around the selected cabinet (max 800), caches app shell and viewed cabinet data (/api/cabinets/{id}/full); app opens offline if previously logged in; offline banner; data cache cleared on logout or 401
 - Tested iteration_2 (backend 100%), fixed card button clipping, offline reload to login, nearest search box
 
+## Implemented (2026-12-03, iteration 3)
+- Access model changed per user: public read-only (map, search, nearest, cabinet details, nav buttons) without login; admin mode via header "دخول المدير" -> PIN screen (/login), banner "انت الآن بوضع المدير" + exit button; all management APIs admin-only (401); admin PIN now 11223344 (env ADMIN_PIN, DB hash updated)
+- Tested iteration_3: backend 68/68, frontend 100%
+
 ## Backlog
 - P1: verify proxy hop count (TRUSTED_PROXY_HOPS) on production domain
 - P1: upload size guard for very large files; .xls (old Excel) support

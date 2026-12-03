@@ -15,7 +15,7 @@ if not BASE_URL:
         for line in f:
             if line.startswith("REACT_APP_BACKEND_URL="):
                 BASE_URL = line.split("=", 1)[1].strip().rstrip("/")
-PIN = "193746"
+PIN = "11223344"
 SAMPLE = "/app/tests/samples/fats_test.csv"
 
 
@@ -52,9 +52,9 @@ def cleanup(s):
 # ---- Auth: unauthenticated 401 ----
 class TestUnauth:
     @pytest.mark.parametrize("method,path", [
-        ("get", "/api/stats"), ("get", "/api/cabinets/search?q=fbg"), ("get", "/api/layers/cabinets"),
+        ("get", "/api/stats"), ("get", "/api/layers/cabinets"),
         ("get", "/api/export/poles"), ("get", "/api/backup"), ("get", "/api/orphans"), ("get", "/api/logs"),
-        ("get", "/api/auth/me"), ("get", "/api/cabinets/FBG1900/full"), ("post", "/api/layers/poles"),
+        ("get", "/api/auth/me"), ("post", "/api/layers/poles"),
         ("delete", "/api/layers/poles/FBG1900-P1"), ("post", "/api/auth/change-pin"),
         ("get", "/api/jobs/x"),
     ])
