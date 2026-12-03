@@ -46,7 +46,6 @@ export function MapMenu({ open, onOpenChange, isAdmin, controls, savePoints, tem
             ))}
             <li className="flex items-center gap-2"><span className="w-3 h-3 rounded-[2px] bg-[#64748b]" />FAT غير فعال</li>
             <li className="flex items-center gap-2"><span className="w-5 h-1 rounded bg-[#16a34a]" />مسار الكابل</li>
-            <li className="flex items-center gap-2"><span className="w-5 h-1 rounded bg-[#2563eb]" />ربط الكابينة</li>
           </ul>
         </section>
       </SheetContent>

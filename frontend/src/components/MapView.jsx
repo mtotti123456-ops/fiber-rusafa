@@ -66,9 +66,6 @@ function NetworkLines({ cabinet, elements, cables }) {
           <Polyline key={`cl-${cb.key}-${i}`} positions={ln} interactive={false} pathOptions={{ color: "#16a34a", weight: 4.5, opacity: 0.95 }} />
         )))
         : chain.length > 1 && <Polyline positions={chain} interactive={false} pathOptions={{ color: "#16a34a", weight: 4.5, opacity: 0.95 }} />}
-      {poles.map((p) => (
-        <Polyline key={`cb-${p.key}`} positions={[c, [p.lat, p.lng]]} interactive={false} pathOptions={{ color: "#2563eb", weight: 2.5, opacity: 0.85, dashArray: "8 5" }} />
-      ))}
       {of("fats").map((f) => {
         const p = byNo.get(nk(f.pole_no));
         return (
@@ -76,9 +73,6 @@ function NetworkLines({ cabinet, elements, cables }) {
             pathOptions={{ color: isActive(f.status) ? "#16a34a" : "#64748b", weight: 2, dashArray: "4 4" }} />
         );
       })}
-      {of("handholes").map((h) => (
-        <Polyline key={`hl-${h.key}`} positions={[c, [h.lat, h.lng]]} interactive={false} pathOptions={{ color: "#dc2626", weight: 1.5, opacity: 0.6, dashArray: "3 6" }} />
-      ))}
     </>
   );
 }
