@@ -13,10 +13,34 @@ const movedM = (a, b) => {
   return Math.hypot(x, (b.lat - a.lat) * r) * 6371000;
 };
 
+const bearingDeg = (a, b) => {
+  const r = Math.PI / 180;
+  const y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r);
+  const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r);
+  return ((Math.atan2(y, x) / r) + 360) % 360;
+};
+
 export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop }) {
   const [state, setState] = useState("off");
   const watchRef = useRef(null);
   const lastRef = useRef(null);
+  const headRef = useRef({ from: null, deg: null });
+
+  const withHeading = (p) => {
+    const pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+    const h = headRef.current;
+    const gps = p.coords.heading;
+    if (gps != null && !Number.isNaN(gps) && (p.coords.speed || 0) > 0.5) {
+      h.deg = gps;
+      h.from = pos;
+    } else if (!h.from) {
+      h.from = pos;
+    } else if (movedM(h.from, pos) > Math.max(3, Math.min(pos.acc || 0, 15) / 2)) {
+      h.deg = bearingDeg(h.from, pos);
+      h.from = pos;
+    }
+    return { ...pos, heading: h.deg };
+  };
 
   const fetchNearest = async (pos) => {
     lastRef.current = pos;
@@ -32,6 +56,7 @@ export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop }) {
     if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
     watchRef.current = null;
     lastRef.current = null;
+    headRef.current = { from: null, deg: null };
     setState("off");
     onStop();
   };
@@ -42,7 +67,7 @@ export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop }) {
     let first = true;
     watchRef.current = navigator.geolocation.watchPosition(
       (p) => {
-        const pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+        const pos = withHeading(p);
         if (first) {
           first = false;
           setState("on");
@@ -59,7 +84,7 @@ export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop }) {
           stop();
         }
       },
-      { enableHighAccuracy: true, timeout: 30000, maximumAge: 5000 },
+      { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 },
     );
   };
 

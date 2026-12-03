@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Loader2, WifiOff, Menu, Search, Ruler, X } from "lucide-react";
+import { Loader2, WifiOff, Menu, Search, Ruler, X, Navigation } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
 import { ELEMENT_LAYERS, isActive } from "@/lib/layers";
 import { useAuth } from "@/context/AuthContext";
@@ -59,6 +59,8 @@ export default function MapPage() {
   const [myPos, setMyPos] = useState(null);
   const [nearest, setNearest] = useState(null);
   const [live, setLive] = useState(false);
+  const [follow, setFollow] = useState(false);
+  const stopFollow = useCallback(() => setFollow(false), []);
   const [selected, setSelected] = useState(null);
   const [searchOpen, setSearchOpen] = useState(!cab);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -140,7 +142,7 @@ export default function MapPage() {
         )}
         <div className={`relative isolate order-1 lg:order-2 lg:flex-1 lg:h-auto shrink-0 ${data ? "h-[68dvh]" : "h-[52dvh]"}`}>
           <MapView cabinet={data?.cabinet} elements={elements} cables={data?.cables} basemap={basemap} focus={focus} myPos={myPos}
-            target={live ? nearest?.[0] : null} follow={live}
+            follow={live && follow} onUserDrag={stopFollow}
             selected={selected} onSelect={(s) => { setNearest(null); setSelected(s); }} measure={measure} mapRef={mapRef} />
           {loading && (
             <div className="absolute inset-0 z-[999] bg-white/40 flex items-center justify-center" data-testid="map-loading">
@@ -162,10 +164,18 @@ export default function MapPage() {
                   <Ruler className="w-6 h-6" />
                 </button>
                 <LiveLocationButton
-                  onFirstFix={(pos) => { setMyPos(pos); setLive(true); setSelected(null); setSearchOpen(false); setFocus({ lat: pos.lat, lng: pos.lng, zoom: 16, n: Date.now() }); }}
+                  onFirstFix={(pos) => { setMyPos(pos); setLive(true); setFollow(true); setSelected(null); setSearchOpen(false); setFocus({ lat: pos.lat, lng: pos.lng, zoom: 17, n: Date.now() }); }}
                   onMove={setMyPos}
                   onNearest={setNearest}
-                  onStop={() => { setMyPos(null); setNearest(null); setLive(false); }} />
+                  onStop={() => { setMyPos(null); setNearest(null); setLive(false); setFollow(false); }} />
+                {live && (
+                  <button onClick={() => { if (!follow && myPos) setFocus({ lat: myPos.lat, lng: myPos.lng, zoom: mapRef.current?.getZoom() || 17, n: Date.now() }); setFollow(!follow); }}
+                    data-testid="follow-toggle-btn" aria-pressed={follow} aria-label="المتابعة التلقائية"
+                    className={`h-12 min-w-12 px-3 rounded-full shadow-lg inline-flex items-center gap-1.5 font-bold text-sm active:scale-95 transition-transform border ${follow ? "bg-[#0ea5e9] text-white border-white" : "bg-slate-900 text-white"}`}>
+                    <Navigation className="w-5 h-5" />
+                    <span className="hidden sm:inline">{follow ? "متابعة" : "تابعني"}</span>
+                  </button>
+                )}
               </div>
               <div className="absolute top-[72px] inset-x-3 z-[1001] space-y-2 max-w-xl mx-auto">
                 {!online && (
