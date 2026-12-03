@@ -5,6 +5,7 @@ import { api, errMsg } from "@/lib/api";
 import { LAYERS, ELEMENT_LAYERS, FIELD_LABELS, elementColor, fmtCoord } from "@/lib/layers";
 import { AppHeader } from "@/components/AppHeader";
 import { NavButtons } from "@/components/NavButtons";
+import { BoqCard } from "@/components/BoqCard";
 
 function CabinetInfo({ cab }) {
   const fields = LAYERS.cabinets.fields.filter((f) => !["lat", "lng"].includes(f));
@@ -89,6 +90,7 @@ export default function CabinetPage() {
         {data && (
           <>
             <CabinetInfo cab={data.cabinet} />
+            <BoqCard project={data.project} />
             {ELEMENT_LAYERS.map((l) => <LayerTable key={l} layer={l} items={data[l]} />)}
           </>
         )}

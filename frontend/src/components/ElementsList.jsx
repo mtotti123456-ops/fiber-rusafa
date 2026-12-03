@@ -3,6 +3,12 @@ import { Crosshair, FileText } from "lucide-react";
 import { LAYERS, ELEMENT_LAYERS, isActive } from "@/lib/layers";
 import { NavButtons } from "@/components/NavButtons";
 import { LayerGlyph } from "@/components/LayerGlyph";
+import { BoqCard } from "@/components/BoqCard";
+
+const num = (v) => {
+  const m = String(v || "").match(/\d+/g);
+  return m ? parseInt(m[m.length - 1], 10) : Number.MAX_SAFE_INTEGER;
+};
 
 function CountChips({ data }) {
   const fats = data.fats;
@@ -64,8 +70,9 @@ export function ElementsList({ data, elements, onFocus }) {
         <NavButtons lat={cab.lat} lng={cab.lng} testid="list-cabinet" />
       </div>
       <CountChips data={data} />
+      <BoqCard project={data.project} />
       {ELEMENT_LAYERS.map((l) => {
-        const items = elements.filter((e) => e.layer === l);
+        const items = elements.filter((e) => e.layer === l).sort((a, b) => num(a.item[LAYERS[l].no]) - num(b.item[LAYERS[l].no]));
         if (!items.length) return null;
         return (
           <section key={l} data-testid={`list-section-${l}`}>

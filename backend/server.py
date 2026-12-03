@@ -9,6 +9,7 @@ import re
 import tempfile
 import uuid
 import zipfile
+from collections import Counter
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -71,6 +72,7 @@ INDEXES: dict[str, list[IndexModel]] = {
     "logs": [IndexModel([("at", DESCENDING)], name="at_desc")],
     "login_attempts": [IndexModel([("ip", ASCENDING)], name="ip", unique=True)],
     "jobs": [IndexModel([("id", ASCENDING)], name="id", unique=True)],
+    "projects": [IndexModel([("cab_key", ASCENDING)], name="cab_key", unique=True)],
     "failed_logins": [IndexModel([("at", ASCENDING)], name="at_ttl", expireAfterSeconds=86400)],
 }
 INDEXES["cabinets"].append(IndexModel([("lat", ASCENDING), ("lng", ASCENDING)], name="lat_lng"))
@@ -561,6 +563,7 @@ async def cabinet_full(cab_id: str):
     for layer in ELEMENT_LAYERS:
         out[layer] = await db[layer].find({"cab_key": k}, PROJ).sort("key", 1).to_list(5000)
     out["cables"] = await db.cables.find({"cab_key": k}, PROJ).to_list(2000)
+    out["project"] = await db.projects.find_one({"cab_key": k}, PROJ)
     return out
 
 
@@ -660,6 +663,130 @@ async def run_unzip(job_id: str, zip_id, zip_name: str):
     finally:
         with suppress(Exception):
             await gridfs.delete(zip_id)
+
+
+KIND_AR = {"poles": "الاعمدة", "fats": "صناديق FAT", "handholes": "الحفر", "cables": "الكابلات", "cabinets": "الكابينات"}
+BOQ_EXT = (".xlsx", ".xlsm", ".xls")
+
+
+def unzip_project(data: bytes):
+    zf = zipfile.ZipFile(io.BytesIO(data))
+    entries, gp = zip_gpkg_entries(zf)
+    if sum(i.file_size for i in gp) > MAX_EXTRACTED:
+        raise ValueError("حجم ملفات gpkg بعد فك الضغط كبير جداً (اكثر من 1 غ.ب)")
+    names = [os.path.basename(i.filename) for i in entries]
+    gpkgs = [(os.path.basename(i.filename), zf.read(i)) for i in gp]
+    boqs = [(os.path.basename(i.filename), zf.read(i)) for i in entries
+            if i.filename.lower().endswith(BOQ_EXT) and not os.path.basename(i.filename).startswith(("~$", "._")) and i.file_size < 50 * 1024 * 1024]
+    return gpkgs, boqs, names
+
+
+def merge_boq(parts: list[dict]) -> dict | None:
+    if not parts:
+        return None
+    return {"files": [f for p in parts for f in p["files"]], "cable_length_m": round(sum(p["cable_length_m"] for p in parts), 1),
+            "poles_qty": sum(p["poles_qty"] for p in parts), "materials": [m for p in parts for m in p["materials"]][:200]}
+
+
+async def run_project(job_id: str, file_id, filename: str, ip: str):
+    warnings = []
+
+    async def step(pct, msg):
+        await set_job(job_id, pct=pct, message=msg, warnings=warnings)
+
+    try:
+        await step(5, "جاري فك الضغط...")
+        stream = await gridfs.open_download_stream(file_id)
+        data = await stream.read()
+        if filename.lower().endswith(".gpkg"):
+            gpkgs, boqs, names = [(filename, data)], [], [filename]
+        else:
+            try:
+                gpkgs, boqs, names = await asyncio.to_thread(unzip_project, data)
+            except zipfile.BadZipFile:
+                raise ValueError("ملف ZIP تالف او غير صالح")
+        del data
+        if not gpkgs:
+            raise ValueError(f"هذا الـ ZIP لا يحتوي على ملف gpkg، يوجد بداخله: {'، '.join(names[:40]) or '(فارغ)'}")
+        default_cab = gpkg.cab_from_text(filename)
+        await step(15, "جاري قراءة الطبقات...")
+        tasks = []
+        for gname, gdata in gpkgs:
+            try:
+                layers = await asyncio.to_thread(gpkg.list_layers, gdata)
+            except Exception:
+                warnings.append(f"صار خطأ بملف {gname}، جاري تخطيه واكمال الباقي")
+                continue
+            kinds = gpkg.auto_kinds(layers)
+            tasks += [(gdata, name, kind) for name, kind in kinds.items() if kind != "skip"]
+        prepared, layers_report = [], []
+        for i, (gdata, lname, kind) in enumerate(tasks):
+            await step(15 + int(35 * i / max(1, len(tasks))), f"جاري قراءة {KIND_AR[kind]}... ({lname})")
+            try:
+                rows = await asyncio.to_thread(gpkg.read_layer, gdata, lname, kind, default_cab)
+                valid, st, _ = clean_cables(rows) if kind == "cables" else await asyncio.to_thread(clean_rows, kind, rows)
+            except Exception as exc:
+                logger.warning("project layer %s failed: %s", lname, exc)
+                warnings.append(f"صار خطأ بطبقة {lname}، جاري تخطيها واكمال الباقي")
+                continue
+            layers_report.append({"layer": lname, "kind": kind, "rows": len(rows), "kept": len(valid), **st})
+            prepared.append((kind, valid))
+        boq_parts = []
+        if boqs:
+            await step(52, "جاري قراءة ملفات BOQ...")
+            for bname, bdata in boqs:
+                try:
+                    boq_parts.append(await asyncio.to_thread(gpkg.parse_boq, bname, bdata))
+                except Exception:
+                    warnings.append(f"صار خطأ بملف {bname}، جاري تخطيه واكمال الباقي")
+        total = sum(len(v) for _, v in prepared)
+        if not total:
+            raise ValueError("ما لكينا اعمدة او FAT او حفر او كابلات باحداثيات ضمن الرصافة داخل الملف")
+        await step(55, "جاري حفظ البيانات...")
+        done = 0
+        for kind, docs in prepared:
+            for i in range(0, len(docs), BATCH):
+                ts = now().isoformat()
+                ops = [UpdateOne({"key": d["key"]}, {"$set": {**d, "updated_at": ts}, "$setOnInsert": {"created_at": ts}}, upsert=True) for d in docs[i:i + BATCH]]
+                await db[kind].bulk_write(ops, ordered=False)
+                done += len(ops)
+                await step(55 + int(40 * done / total), f"جاري حفظ البيانات... {done}/{total}")
+        by_kind = {}
+        for kind, docs in prepared:
+            by_kind.setdefault(kind, []).extend(docs)
+        await auto_create_cabinets(by_kind)
+        await refresh_counts()
+        counts = Counter(d["cab_key"] for docs in by_kind.values() for d in docs if d["cab_key"] != "UNKNOWN")
+        dk = norm_key(default_cab)
+        target = dk if dk and counts.get(dk) else (counts.most_common(1)[0][0] if counts else "")
+        summary = {k: sum(1 for d in docs if d["cab_key"] == target) for k, docs in by_kind.items()}
+        if target:
+            await db.projects.update_one({"cab_key": target}, {"$set": {
+                "cab_key": target, "zip_name": filename, "boq": merge_boq(boq_parts), "layers": layers_report,
+                "summary": summary, "warnings": warnings, "imported_at": now().isoformat()}}, upsert=True)
+        await set_job(job_id, status="done", phase="done", pct=100, message="تم", cabinet=target, summary=summary,
+                      cabinets=len(counts), warnings=warnings, layers_report=layers_report)
+        await add_log("import", "project", target, f"{filename}: {json.dumps(summary, ensure_ascii=False)}", ip)
+    except Exception as exc:
+        logger.exception("project import failed")
+        await set_job(job_id, status="failed", phase="failed", message=str(exc), warnings=warnings)
+    finally:
+        with suppress(Exception):
+            await gridfs.delete(file_id)
+
+
+@api.post("/project/import")
+async def project_import(request: Request, file: UploadFile = File(...)):
+    fname = (file.filename or "").lower()
+    if not fname.endswith((".gpkg", ".zip")):
+        raise HTTPException(400, "اختر ملف المشروع بصيغة .zip او .gpkg")
+    if upload_size(file) > MAX_UPLOAD:
+        raise HTTPException(413, "حجم الملف اكبر من 500 م.ب")
+    await cleanup_uploads()
+    file_id = await gridfs.upload_from_stream(uuid.uuid4().hex, file.file, metadata={"filename": file.filename, "at": now().isoformat()})
+    job_id = await new_job("project", "", file.filename)
+    spawn(run_project(job_id, file_id, file.filename, client_ip(request)))
+    return {"job_id": job_id}
 
 
 @api.post("/gpkg/upload")

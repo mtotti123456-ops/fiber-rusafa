@@ -116,9 +116,11 @@ def pick(props: dict, cands: list[str]) -> str:
     return ""
 
 
-def map_row(kind: str, props: dict, layer: str, fid: int) -> dict:
+def map_row(kind: str, props: dict, layer: str, fid: int, default_cab: str = "") -> dict:
     row = {f: pick(props, c) for f, c in ALIASES[kind].items()}
     cab = extract_cab(props, kind)
+    if cab == "UNKNOWN" and default_cab:
+        cab = default_cab
     row["cab_id"] = cab
     if kind == "cabinets":
         row["name"] = row["name"] or cab
@@ -150,7 +152,7 @@ def _lines(geom):
     return [[[round(y, 7), round(x, 7)] for x, y, *_ in part.coords] for part in parts if part.geom_type == "LineString"]
 
 
-def read_layer(path: str, layer: str, kind: str) -> list[dict]:
+def read_layer(path, layer: str, kind: str, default_cab: str = "") -> list[dict]:
     gdf = pyogrio.read_dataframe(path, layer=layer)
     if gdf.crs is None:
         minx, miny, maxx, maxy = gdf.total_bounds
@@ -165,10 +167,72 @@ def read_layer(path: str, layer: str, kind: str) -> list[dict]:
     rows = []
     for fid, (rec, geom) in enumerate(zip(gdf[cols].to_dict("records"), gdf.geometry), start=1):
         props = {keys[k]: sval(v) for k, v in rec.items()}
-        row = map_row(kind, props, layer, fid)
+        row = map_row(kind, props, layer, fid, default_cab)
         if kind == "cables":
             row["lines"] = _lines(geom)
         else:
             row["lat"], row["lng"] = _point(geom)
         rows.append(row)
     return rows
+
+
+def cab_from_text(text: str) -> str:
+    m = CAB_RX.search(text or "")
+    return norm_cab(m.group(0)) if m else ""
+
+
+def auto_kinds(layers: list[dict]) -> dict:
+    out = {}
+    for lyr in layers:
+        g = (lyr["geometry_type"] or "").lower()
+        k = lyr["guess"]
+        if "line" in g:
+            k = "cables"
+        elif "polygon" in g:
+            k = "cabinets" if k == "cabinets" else "skip"
+        elif "point" not in g or k == "cables":
+            k = "skip"
+        out[lyr["name"]] = k if lyr["count"] else "skip"
+    if "poles" not in out.values():
+        for lyr in layers:
+            if out[lyr["name"]] == "skip" and "point" in (lyr["geometry_type"] or "").lower() and lyr["count"]:
+                out[lyr["name"]] = "poles"
+    return out
+
+
+CABLE_RX = re.compile(r"cable|كيبل|كابل|\bfoc\b|fib(?:er|re)|ofc|drop", re.I)
+POLE_RX = re.compile(r"\bpoles?\b|عمود|اعمدة|أعمدة", re.I)
+METER_RX = re.compile(r"^(m|mtr|meter|metre|lm|متر|م\.?ط?)$|\bm\b|meter|metre|متر", re.I)
+UNIT_RX = re.compile(r"^(m|mtr|meter|metre|km|pcs?|no\.?|nos|each|ea|set|lot|unit|roll|متر|عدد|قطعة)$", re.I)
+
+
+def _cells(row):
+    return [c for c in row if c is not None and not (isinstance(c, float) and math.isnan(c)) and str(c).strip() != ""]
+
+
+def parse_boq(name: str, data: bytes) -> dict:
+    import io
+    import pandas as pd
+    sheets = pd.read_excel(io.BytesIO(data), sheet_name=None, header=None, dtype=object)
+    materials, cable, poles = [], 0.0, 0.0
+    for df in sheets.values():
+        for row in df.itertuples(index=False):
+            cells = _cells(row)
+            texts = [str(c).strip() for c in cells if isinstance(c, str)]
+            nums = [float(c) for c in cells if isinstance(c, (int, float)) and not isinstance(c, bool)]
+            if not texts or not nums:
+                continue
+            if isinstance(cells[0], (int, float)) and len(nums) > 1 and float(cells[0]).is_integer():
+                nums = nums[1:]
+            unit = next((t for t in texts if UNIT_RX.match(t)), "")
+            desc = max((t for t in texts if t != unit), key=len, default="")[:140]
+            if len(desc) < 3 or nums[0] <= 0:
+                continue
+            qty = nums[0]
+            if CABLE_RX.search(desc) and (METER_RX.search(unit) or METER_RX.search(desc) or unit.lower() == "km"):
+                cable += qty * (1000 if unit.lower() == "km" else 1)
+            elif POLE_RX.search(desc):
+                poles += qty
+            if len(materials) < 120:
+                materials.append({"item": desc, "unit": unit, "qty": round(qty, 2)})
+    return {"files": [name], "cable_length_m": round(cable, 1), "poles_qty": round(poles), "materials": materials}
