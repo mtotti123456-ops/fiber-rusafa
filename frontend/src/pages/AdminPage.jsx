@@ -40,13 +40,14 @@ function Stats() {
 
 export default function AdminPage() {
   const [tab, setTab] = useState("import");
+  const [ver, setVer] = useState(0);
   const Active = TABS.find((t) => t.id === tab).el;
   return (
     <div className="min-h-[100dvh] bg-slate-50" data-testid="admin-page">
       <AppHeader />
       <main className="max-w-5xl mx-auto p-3 sm:p-6 space-y-4">
         <h1 className="text-xl sm:text-2xl font-bold text-slate-900">لوحة الادارة</h1>
-        <Stats key={tab} />
+        <Stats key={`${tab}-${ver}`} />
         <nav className="flex gap-2 overflow-x-auto no-scrollbar pb-1" data-testid="admin-tabs">
           {TABS.map(({ id, label, icon: Icon }) => (
             <button key={id} onClick={() => setTab(id)} data-testid={`admin-tab-${id}`}
@@ -57,7 +58,7 @@ export default function AdminPage() {
             </button>
           ))}
         </nav>
-        <Active />
+        <Active onChanged={() => setVer((v) => v + 1)} />
       </main>
     </div>
   );

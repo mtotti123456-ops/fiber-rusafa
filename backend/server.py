@@ -29,10 +29,13 @@ client = AsyncIOMotorClient(os.environ["MONGO_URL"])
 db = client[os.environ["DB_NAME"]]
 JWT_SECRET = os.environ["JWT_SECRET"]
 ADMIN_PIN = os.environ["ADMIN_PIN"]
+TRUSTED_PROXY_HOPS = int(os.environ["TRUSTED_PROXY_HOPS"])
 COOKIE = "fiber_session"
 SESSION_HOURS = 8
 MAX_ATTEMPTS = 5
 LOCK_MINUTES = 15
+GLOBAL_MAX_FAILS = 30
+BG_TASKS: set = set()
 BATCH = 1000
 LAT_RANGE = (33.0, 33.6)
 LNG_RANGE = (44.2, 44.6)
@@ -61,6 +64,7 @@ INDEXES: dict[str, list[IndexModel]] = {
     "logs": [IndexModel([("at", DESCENDING)], name="at_desc")],
     "login_attempts": [IndexModel([("ip", ASCENDING)], name="ip", unique=True)],
     "jobs": [IndexModel([("id", ASCENDING)], name="id", unique=True)],
+    "failed_logins": [IndexModel([("at", ASCENDING)], name="at_ttl", expireAfterSeconds=86400)],
 }
 
 
@@ -83,7 +87,10 @@ def norm_key(v) -> str:
 
 def client_ip(request: Request) -> str:
     fwd = request.headers.get("x-forwarded-for")
-    return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
+    if not fwd:
+        return request.client.host if request.client else "unknown"
+    parts = [p.strip() for p in fwd.split(",") if p.strip()]
+    return parts[max(0, len(parts) - 1 - TRUSTED_PROXY_HOPS)]
 
 
 async def add_log(action: str, layer: str = "", item_id: str = "", details: str = "", ip: str = ""):
@@ -137,6 +144,9 @@ auth_router = APIRouter(prefix="/api/auth")
 @auth_router.post("/login")
 async def login(body: LoginIn, request: Request, response: Response):
     ip = client_ip(request)
+    window_start = now() - timedelta(minutes=LOCK_MINUTES)
+    if await db.failed_logins.count_documents({"at": {"$gte": window_start}}) >= GLOBAL_MAX_FAILS:
+        raise HTTPException(429, {"message": "تم قفل الدخول مؤقتاً بسبب كثرة المحاولات", "retry_after": LOCK_MINUTES * 60})
     att = await db.login_attempts.find_one({"ip": ip}) or {}
     locked_until = att.get("locked_until")
     if locked_until and datetime.fromisoformat(locked_until) > now():
@@ -144,6 +154,7 @@ async def login(body: LoginIn, request: Request, response: Response):
         raise HTTPException(429, {"message": "تم قفل الدخول مؤقتاً بسبب كثرة المحاولات", "retry_after": secs})
     settings = await get_settings()
     if not bcrypt.checkpw(body.pin.encode(), settings["pin_hash"].encode()):
+        await db.failed_logins.insert_one({"ip": ip, "at": now()})
         count = (0 if locked_until else att.get("count", 0)) + 1
         upd = {"count": count, "locked_until": None}
         if count >= MAX_ATTEMPTS:
@@ -165,7 +176,9 @@ async def me(_=Depends(require_auth)):
 
 
 @auth_router.post("/logout")
-async def logout(response: Response):
+async def logout(request: Request, response: Response):
+    if request.cookies.get(COOKIE):
+        await add_log("logout", details="تسجيل خروج", ip=client_ip(request))
     response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax")
     return {"ok": True}
 
@@ -298,20 +311,30 @@ async def run_restore(job_id: str, data: bytes, ip: str):
         payload = json.loads(data.decode("utf-8-sig"))
         if not isinstance(payload, dict) or not all(isinstance(payload.get(layer), list) for layer in LAYERS):
             raise ValueError("ملف النسخة الاحتياطية غير صالح")
-        prepared = {}
+        prepared, dropped = {}, 0
         for layer in LAYERS:
-            prepared[layer] = (await asyncio.to_thread(clean_rows, layer, payload[layer]))[0]
+            valid, st, _ = await asyncio.to_thread(clean_rows, layer, payload[layer])
+            prepared[layer] = valid
+            dropped += sum(st.values())
         total = sum(len(v) for v in prepared.values())
-        await set_job(job_id, phase="writing", total=total)
-        done = 0
+        await set_job(job_id, phase="writing", total=total, errors=dropped)
+        done, ts = 0, now().isoformat()
         for layer, docs in prepared.items():
-            await db[layer].delete_many({})
+            tmp = db[f"{layer}__restore"]
+            await tmp.drop()
+            await tmp.create_indexes(INDEXES[layer])
             for i in range(0, len(docs), BATCH):
-                await db[layer].insert_many([dict(d) for d in docs[i:i + BATCH]], ordered=False)
+                await tmp.insert_many([{**d, "created_at": ts, "updated_at": ts} for d in docs[i:i + BATCH]], ordered=False)
                 done += len(docs[i:i + BATCH])
                 await set_job(job_id, processed=done, added=done)
+        for layer in LAYERS:
+            if prepared[layer]:
+                await db[f"{layer}__restore"].rename(layer, dropTarget=True)
+            else:
+                await db[layer].delete_many({})
+                await db[f"{layer}__restore"].drop()
         await set_job(job_id, status="done", phase="done")
-        await add_log("restore", "", "", f"استرجاع نسخة احتياطية: {total} سجل", ip)
+        await add_log("restore", "", "", f"استرجاع نسخة احتياطية: {total} سجل، سطور مرفوضة {dropped}", ip)
     except Exception as exc:
         logger.exception("restore failed")
         await set_job(job_id, status="failed", phase="failed", message=str(exc))
@@ -323,6 +346,12 @@ async def new_job(kind: str, layer: str, filename: str) -> str:
                               "phase": "parsing", "total": 0, "processed": 0, "added": 0, "updated": 0,
                               "errors": 0, "invalid_coords": 0, "duplicates": 0, "samples": [], "created_at": now().isoformat()})
     return job_id
+
+
+def spawn(coro):
+    task = asyncio.create_task(coro)
+    BG_TASKS.add(task)
+    task.add_done_callback(BG_TASKS.discard)
 
 
 def check_layer(layer: str):
@@ -403,7 +432,7 @@ async def update_item(layer: str, item_key: str, body: dict, request: Request):
     if doc["key"] != old["key"] and await db[layer].find_one({"key": doc["key"]}):
         raise HTTPException(409, "المعرف موجود مسبقاً")
     await db[layer].update_one({"key": old["key"]}, {"$set": {**doc, "updated_at": now().isoformat()}})
-    changes = [f"{f}: {old.get(f)} ← {doc.get(f)}" for f in LAYERS[layer]["fields"] if str(old.get(f)) != str(doc.get(f))]
+    changes = [f"{f}: من {old.get(f)} الى {doc.get(f)}" for f in LAYERS[layer]["fields"] if str(old.get(f)) != str(doc.get(f))]
     await add_log("update", layer, doc[LAYERS[layer]["id"]], "، ".join(changes)[:1000] or "بدون تغيير", client_ip(request))
     return await db[layer].find_one({"key": doc["key"]}, PROJ)
 
@@ -424,7 +453,7 @@ async def import_layer(layer: str, request: Request, file: UploadFile = File(...
     check_layer(layer)
     data = await file.read()
     job_id = await new_job("import", layer, file.filename)
-    asyncio.create_task(run_import(job_id, layer, file.filename, data, client_ip(request)))
+    spawn(run_import(job_id, layer, file.filename, data, client_ip(request)))
     return {"job_id": job_id}
 
 
@@ -504,7 +533,7 @@ async def backup(request: Request):
 async def restore(request: Request, file: UploadFile = File(...)):
     data = await file.read()
     job_id = await new_job("restore", "", file.filename)
-    asyncio.create_task(run_restore(job_id, data, client_ip(request)))
+    spawn(run_restore(job_id, data, client_ip(request)))
     return {"job_id": job_id}
 
 

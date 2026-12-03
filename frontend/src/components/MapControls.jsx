@@ -11,7 +11,7 @@ const FAT_FILTERS = [
 
 export function MapControls({ basemap, setBasemap, visible, setVisible, fatFilter, setFatFilter }) {
   return (
-    <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1" data-testid="map-controls">
+    <div className="flex flex-wrap gap-2" data-testid="map-controls">
       <button onClick={() => setBasemap(basemap === "street" ? "satellite" : "street")} data-testid="basemap-toggle-btn"
         className={`${chip} glass border-slate-200 text-slate-800 shadow`}>
         {basemap === "street" ? <Satellite className="w-4 h-4" /> : <MapIcon className="w-4 h-4" />}

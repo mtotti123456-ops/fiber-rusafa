@@ -8,12 +8,12 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-export function BackupTab() {
+export function BackupTab({ onChanged }) {
   const [file, setFile] = useState(null);
   const [confirm, setConfirm] = useState(false);
   const [uploadPct, setUploadPct] = useState(null);
   const [jobId, setJobId] = useState(null);
-  const job = useJob(jobId, (j) => (j.status === "done" ? toast.success("تم الاسترجاع") : toast.error("فشل الاسترجاع")));
+  const job = useJob(jobId, (j) => { onChanged?.(); j.status === "done" ? toast.success("تم الاسترجاع") : toast.error("فشل الاسترجاع"); });
 
   const restore = async () => {
     setConfirm(false);

@@ -1,0 +1,1 @@
+{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [44.44, 33.36]}, "properties": {"pole_id": "TEST_GP1", "pole_no": "P1", "cab_id": "FBG1901"}}]}

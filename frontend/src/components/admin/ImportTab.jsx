@@ -11,12 +11,12 @@ const RULES = {
   handholes: "حذف تكرار hole_id، ورفض lng خارج 44.2 - 44.6",
 };
 
-export function ImportTab() {
+export function ImportTab({ onChanged }) {
   const [layer, setLayer] = useState("cabinets");
   const [file, setFile] = useState(null);
   const [uploadPct, setUploadPct] = useState(null);
   const [jobId, setJobId] = useState(null);
-  const job = useJob(jobId, (j) => (j.status === "done" ? toast.success("اكتمل الاستيراد") : toast.error("فشل الاستيراد")));
+  const job = useJob(jobId, (j) => { onChanged?.(); j.status === "done" ? toast.success("اكتمل الاستيراد") : toast.error("فشل الاستيراد"); });
   const busy = (uploadPct != null && !jobId) || job?.status === "running";
 
   const start = async () => {

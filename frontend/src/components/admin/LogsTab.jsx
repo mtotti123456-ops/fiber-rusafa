@@ -13,6 +13,7 @@ const ACTIONS = {
   change_pin: ["تغيير الرمز", "bg-purple-50 text-purple-800"],
   login: ["دخول", "bg-slate-100 text-slate-700"],
   login_locked: ["قفل الدخول", "bg-red-100 text-red-900"],
+  logout: ["خروج", "bg-slate-100 text-slate-700"],
 };
 
 export function LogsTab() {
@@ -38,7 +39,7 @@ export function LogsTab() {
                 {l.item_id && <span className="mono-id">{l.item_id}</span>}
                 <span className="ms-auto text-xs text-slate-500" dir="ltr">{new Date(l.at).toLocaleString("en-GB")}</span>
               </div>
-              {l.details && <p className="text-slate-600 break-all text-xs">{l.details}</p>}
+              {l.details && <p className="text-slate-600 break-all text-xs" dir={l.action === "delete" ? "ltr" : "auto"}>{l.details}</p>}
             </li>
           );
         })}

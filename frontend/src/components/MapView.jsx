@@ -60,13 +60,13 @@ export function MapView({ cabinet, elements, basemap, focus }) {
         {cabinet && elements.map(({ layer, item }) => (
           <Marker key={`${layer}-${item.key}`} position={[item.lat, item.lng]} icon={makeIcon(LAYERS[layer].icon, elementColor(layer, item), 30)}
             ref={(el) => { refs.current[`${layer}:${item.key}`] = el; }}>
-            <Popup><InfoPopup layer={layer} item={item} /></Popup>
+            <Popup autoPanPaddingTopLeft={[20, 170]}><InfoPopup layer={layer} item={item} /></Popup>
           </Marker>
         ))}
         {cabinet && (
           <Marker position={[cabinet.lat, cabinet.lng]} icon={makeIcon("cabinet", "#dc2626", 52)} zIndexOffset={1000}
             ref={(el) => { refs.current[`cabinets:${cabinet.key}`] = el; }}>
-            <Popup><InfoPopup layer="cabinets" item={cabinet} /></Popup>
+            <Popup autoPanPaddingTopLeft={[20, 170]}><InfoPopup layer="cabinets" item={cabinet} /></Popup>
           </Marker>
         )}
       </MapContainer>

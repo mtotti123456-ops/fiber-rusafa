@@ -1,0 +1,51 @@
+{
+  "summary": "Full backend (38 pytest cases, all pass) + frontend E2E (Playwright desktop 1920 & mobile 390) of Rusafa fiber cabinets app. Verified: 401 on all protected endpoints without cookie/with bad token; PIN login via keypad & input (httpOnly secure cookie fiber_session); wrong PIN shows remaining attempts; 5 wrong -> 429 retry_after + live countdown, inputs disabled, correct PIN rejected while locked; search 'fbg 1900'/'Fbg1900'/'FBG19' autocomplete; cabinet select shows red marker + 3 poles, 4 FATs (1 grey In-Active), 2 handholes, 9 dashed lines, count chips + list; layer toggles hide map markers & list rows; FAT filter active/inactive; basemap OSM<->Esri satellite; 'عرض' focus opens popup with Waze/GMaps hrefs using exact lat,lng (target _blank); cabinet marker click popup; /cabinet/FBG1900 details with 20 nav buttons; admin import CSV sample -> rows5/added2/dup2/invalid1, re-import updated2/added0; GeoJSON & xlsx imports (column aliases Latitude/Longitude, Hole_ID case) work; orphans shows TEST_F4->TEST_NOCAB; CRUD all 4 layers incl. 400 invalid coords, 409 duplicate (case-insensitive), id rename via PUT, logs for create/update/delete; CSV/GeoJSON export downloads; backup download -> restore same file -> counts identical (54 records); invalid backup file fails safely without wiping data; change PIN (wrong current error, mismatch error, change+change back, current session stays valid, old PIN rejected), PIN restored to 193746; logout -> login screen and /api/stats 401. All TEST_ data deleted, login_attempts cleared.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/auth/login", "issue": "Lockout can be bypassed: client_ip() trusts the FIRST X-Forwarded-For value, which the client controls. Verified: after 9.9.9.9 got locked (429), a request with 'X-Forwarded-For: 9.9.9.8' got a fresh 401 with remaining=4. Brute-forcing a 6-digit PIN is possible by rotating the header. Fix: use the last (ingress-appended) XFF hop or request.client.host / a trusted-proxy count, and/or add a global failed-attempt limiter.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/restore", "issue": "Non-atomic: delete_many({}) per layer then insert_many; a failure mid-restore leaves the DB partially empty. Also clean_rows silently drops rows (invalid coords/dup cab_id+fat_no) and created_at/updated_at are lost. Consider restore into temp collections then rename, or validate everything first (already done) and report dropped rows count."},
+      {"endpoint": "POST /api/import/{layer}, /api/restore", "issue": "asyncio.create_task result not referenced (task may be GC'd); no upload size limit; whole file read into memory."},
+      {"endpoint": "POST /api/auth/logout", "issue": "Logout is not written to logs (login/change_pin are)."},
+      {"endpoint": "Set-Cookie", "issue": "Preview ingress rewrites cookie to SameSite=None; Partitioned; Domain=preview.emergentagent.com (app sets Lax). Infra behaviour, not an app bug - production should be verified."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PinTab / api interceptor", "issue": "FLAKY (1 of 2 runs): after changing PIN back (2nd change in same session) the UI dropped to the login screen although the change succeeded. Likely an in-flight request (e.g. /stats refetch) sent with the pre-change cookie reaches server after pv bump -> 401 -> 'auth:expired' global logout. Consider retrying /auth/me once before forcing logout on 401.", "selector": "[data-testid='pin-change-submit-btn']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Admin import", "issue": "Header stat cards (counts) are not refreshed immediately when import finishes; they update only after switching tab.", "affected_selectors": ["[data-testid='import-summary']"]}
+    ],
+    "design_issues": [
+      {"screen": "Map controls row (desktop 1920 and mobile 390)", "issues": ["Chips row overflows with hidden scrollbar: on desktop the FAT filter 'In-Active' button is clipped ('n-Active'); on mobile the handholes chip and entire FAT filter are off-screen with no scroll hint. Wrap chips (flex-wrap) or show a scroll affordance."]},
+      {"screen": "Map popup on mobile", "issues": ["Leaflet popup top (title + first rows) is hidden under the floating search box/control chips. Set autoPanPaddingTopLeft (~[20,150]) on Popup or lower overlay z-index."]},
+      {"screen": "Admin logs tab", "issues": ["Delete-log JSON details render scrambled in RTL (`{\"\" :\"pole_id\"...`) - add dir='ltr' to details.", "Update log 'pole_no: P77 ← P88' - in RTL the arrow visually points from new to old value, ambiguous; use explicit 'من X الى Y'."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_fiber_api.py", "/app/test_reports/pytest/pytest_results.xml", "/app/tests/samples/poles_test.geojson", "/app/tests/samples/handholes_test.xlsx"],
+  "action_items": [
+    "HIGH: Fix lockout bypass via spoofed X-Forwarded-For in client_ip()",
+    "Prevent spurious logout after change-pin (race with in-flight requests)",
+    "Fix map controls overflow (In-Active clipped on desktop, FAT filter hidden on mobile)",
+    "Add popup autoPan padding so popups are not covered by search box on mobile",
+    "Make restore safer (non-destructive until all inserts succeed)",
+    "Refresh admin stat cards after import job completes; fix RTL rendering of log details"
+  ],
+  "critical_code_review_comments": [
+    "server.py client_ip trusts client-supplied XFF (security).",
+    "run_restore deletes collections before inserting - partial data loss risk on failure.",
+    "Fire-and-forget asyncio.create_task without keeping reference.",
+    "No size limit on uploads; parse_file loads whole file in memory (OK for MVP).",
+    "Waze/GMaps hrefs use raw float (e.g. 33.344899999999996) - correct but could round to 6-7 decimals."
+  ],
+  "updated_files": ["/app/backend/tests/test_fiber_api.py", "/app/backend/tests/__init__.py", "/app/tests/samples/poles_test.geojson", "/app/tests/samples/handholes_test.xlsx"],
+  "success_rate": {"backend": "100% (38/38) functional; 1 security issue", "frontend": "~93% (all requested flows work; 1 flaky logout + design issues)"},
+  "test_credentials": "Admin PIN 193746 (restored and verified at end)",
+  "seed_data_creation": "None kept. Created TEST_F1/TEST_F4/TEST_GP1/TEST_XH1/TEST_UIP1/TEST_CAB1 etc. and deleted all by id. A backup+restore round-trip of the full DB was executed (data identical: 5/15/20/10 + test rows at the time). db.login_attempts cleared.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run backend: cd /app/backend && python -m pytest tests/test_fiber_api.py -n 0 (must be serial: change-pin test bumps pv and invalidates other sessions). Run lockout tests last and clear db.login_attempts afterwards. Pre-restore backup saved at /tmp/fiber_backup_pre_restore.json.",
+  "rca of the issue": "Lockout bypass: client_ip() returns x-forwarded-for.split(',')[0]; ingress appends real IP at the end, so the first entry is attacker-controlled. Repro: python script sending 5 wrong pins with XFF 9.9.9.9 -> 429, then XFF 9.9.9.8 -> 401 remaining 4."
+}

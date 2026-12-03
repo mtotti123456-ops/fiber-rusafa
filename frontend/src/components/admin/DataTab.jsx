@@ -12,7 +12,7 @@ import {
 
 const LIMIT = 50;
 
-export function DataTab() {
+export function DataTab({ onChanged }) {
   const [layer, setLayer] = useState("cabinets");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
@@ -36,6 +36,7 @@ export function DataTab() {
       await api.delete(`/layers/${layer}/${encodeURIComponent(del.key)}`);
       toast.success("تم الحذف");
       load();
+      onChanged?.();
     } catch (e) {
       toast.error(errMsg(e));
     }
@@ -88,7 +89,7 @@ export function DataTab() {
         <span className="text-sm font-semibold tabular-nums" data-testid="data-page">{page} / {pages}</span>
         <button disabled={page >= pages} onClick={() => setPage(page + 1)} className="w-11 h-11 rounded-lg border bg-white disabled:opacity-40 inline-flex items-center justify-center" data-testid="data-next-btn"><ChevronLeft className="w-5 h-5" /></button>
       </div>
-      <ItemDialog open={edit.open} onOpenChange={(o) => setEdit({ ...edit, open: o })} layer={layer} item={edit.item} onSaved={load} />
+      <ItemDialog open={edit.open} onOpenChange={(o) => setEdit({ ...edit, open: o })} layer={layer} item={edit.item} onSaved={() => { load(); onChanged?.(); }} />
       <AlertDialog open={!!del} onOpenChange={(o) => !o && setDel(null)}>
         <AlertDialogContent dir="rtl" data-testid="delete-confirm-dialog">
           <AlertDialogHeader>

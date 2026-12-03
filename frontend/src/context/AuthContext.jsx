@@ -19,11 +19,19 @@ export function AuthProvider({ children }) {
     check();
   }, [check]);
 
+  const [checking, setChecking] = useState(false);
+
   useEffect(() => {
-    const onExpired = () => setStatus("out");
+    const onExpired = async () => {
+      if (checking) return;
+      setChecking(true);
+      await new Promise((r) => setTimeout(r, 300));
+      await check();
+      setChecking(false);
+    };
     window.addEventListener("auth:expired", onExpired);
     return () => window.removeEventListener("auth:expired", onExpired);
-  }, []);
+  }, [check, checking]);
 
   const login = async (pin) => {
     await api.post("/auth/login", { pin });

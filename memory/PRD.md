@@ -1,0 +1,22 @@
+# PRD - كابينات الرصافة (Fiber Passive Cabinets - Rusafa, Baghdad)
+
+## Original problem statement
+Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghdad: React + Tailwind + Leaflet; backend (user chose Python FastAPI instead of Node/Express); MongoDB with index on cab_id; secrets (ADMIN_PIN, JWT_SECRET) only from env. Security: everything locked behind single admin PIN, verified on server, bcrypt hash, JWT 8h in httpOnly cookie, 401 for any API without valid token, 5 wrong attempts/IP -> 15 min lock, logout, change PIN in admin page, HTTPS only. Map: Leaflet+OSM with search (autocomplete, case/space-insensitive), selected cabinet big marker + only its poles/FAT/handholes with distinct colors/icons + lines, list under map with counts/numbers, popups, street/satellite, layer toggles, FAT Active/In-Active filter. Waze + Google Maps buttons in popup, cabinet details page, every list row. 4 layers linked by cab_id (cabinets, poles, fats, handholes). Admin: import CSV/GeoJSON/Excel in batches with progress, upsert by layer id, dedupe in file, reject coords outside lat 33.0-33.6 / lng 44.2-44.6, summary; CRUD; export CSV/GeoJSON; orphans report; backup/restore; logs. Cleaning: fats dedupe fat_id and cab_id+fat_no; handholes ("Foc") dedupe hole_id; automatic on each import. PWA. Colors: cabinets red, poles blue, FAT green/grey inactive, handholes orange. 5 sample cabinets.
+
+## Architecture
+- Backend: FastAPI single file /app/backend/server.py, MongoDB (collections cabinets, poles, fats, handholes with `key` (normalized id, unique), cab_id, cab_key indexes; settings, login_attempts, failed_logins (TTL), jobs, logs)
+- Import/restore run as background jobs in batches of 1000 (bulk upsert), progress polled via /api/jobs/{id}; restore writes temp collections then renames
+- Frontend: React + Tailwind + react-leaflet 5, pages Login / Map / Cabinet details / Admin (7 tabs). PWA manifest + service worker.
+- Env: ADMIN_PIN (seeded once as bcrypt hash), JWT_SECRET, TRUSTED_PROXY_HOPS (for real client IP from X-Forwarded-For), CORS_ORIGINS
+
+## Implemented (2026-12-03)
+- PIN login, lockout per IP + global cap 30 fails/15min, JWT cookie 8h, PIN change invalidates other sessions, logout, HSTS + http->https redirect
+- Map search/autocomplete, selected cabinet view, layer toggles, FAT filter, satellite, popups, list, details page, Waze/Google Maps buttons
+- Admin import (CSV/GeoJSON/xlsx), CRUD, export, orphans, backup/restore, logs, stats
+- Seeded 5 cabinets FBG1900-1904 with 15 poles, 20 FATs, 10 handholes
+- Tested: iteration_1 (backend 38/38, frontend flows pass); fixed XFF spoofing, flaky logout after PIN change, controls overflow, popup padding, stats refresh, log formatting
+
+## Backlog
+- P1: verify proxy hop count (TRUSTED_PROXY_HOPS) on production domain
+- P1: upload size guard for very large files; .xls (old Excel) support
+- P2: GPS "my location" + nearest cabinet; offline tile caching
