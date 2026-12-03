@@ -1,5 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import L from "leaflet";
 import { MapContainer, TileLayer, Marker, Polyline, Circle, CircleMarker, ScaleControl, useMap } from "react-leaflet";
+import { bearing } from "@/lib/geo";
 import { cabinetIcon, fatIcon, holeIcon } from "@/lib/markers";
 import { isActive } from "@/lib/layers";
 import { MeasureLayer } from "@/components/MeasureTool";
@@ -65,6 +67,28 @@ function NetworkLines({ elements, cables }) {
   );
 }
 
+function FollowMe({ pos }) {
+  const map = useMap();
+  const start = useRef(`${pos.lat},${pos.lng}`);
+  useEffect(() => {
+    if (start.current === `${pos.lat},${pos.lng}`) {
+      return;
+    }
+    start.current = null;
+    map.panTo([pos.lat, pos.lng], { animate: true, duration: 0.6 });
+  }, [map, pos.lat, pos.lng]);
+  return null;
+}
+
+function TargetArrow({ pos, target }) {
+  const deg = Math.round(bearing([pos.lat, pos.lng], [target.lat, target.lng]));
+  const icon = useMemo(() => L.divIcon({
+    className: "", iconSize: [64, 64], iconAnchor: [32, 32],
+    html: `<div class="walk-arrow" style="transform:rotate(${deg}deg)"><svg width="64" height="64" viewBox="0 0 64 64"><path d="M32 2 L42 20 L32 15 L22 20 Z" fill="#0ea5e9" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>`,
+  }), [deg]);
+  return <Marker position={[pos.lat, pos.lng]} icon={icon} interactive={false} keyboard={false} zIndexOffset={900} />;
+}
+
 function MyPosition({ pos }) {
   return (
     <>
@@ -74,7 +98,7 @@ function MyPosition({ pos }) {
   );
 }
 
-export function MapView({ cabinet, elements, cables = [], basemap, focus, myPos, selected, onSelect, measure, mapRef }) {
+export function MapView({ cabinet, elements, cables = [], basemap, focus, myPos, target, follow, selected, onSelect, measure, mapRef }) {
   const tile = TILES[basemap];
   const m = measure.active;
   return (
@@ -98,6 +122,8 @@ export function MapView({ cabinet, elements, cables = [], basemap, focus, myPos,
           <CircleMarker center={[selected.item.lat, selected.item.lng]} radius={17} interactive={false} pathOptions={{ color: "#16a34a", weight: 3, fill: false }} />
         )}
         {myPos && <MyPosition pos={myPos} />}
+        {myPos && target && <TargetArrow pos={myPos} target={target} />}
+        {myPos && follow && <FollowMe pos={myPos} />}
         {m && <MeasureLayer measure={measure} />}
       </MapContainer>
     </div>

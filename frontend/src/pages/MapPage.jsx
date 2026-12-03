@@ -58,6 +58,7 @@ export default function MapPage() {
   const [focus, setFocus] = useState(null);
   const [myPos, setMyPos] = useState(null);
   const [nearest, setNearest] = useState(null);
+  const [live, setLive] = useState(false);
   const [selected, setSelected] = useState(null);
   const [searchOpen, setSearchOpen] = useState(!cab);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -139,6 +140,7 @@ export default function MapPage() {
         )}
         <div className={`relative isolate order-1 lg:order-2 lg:flex-1 lg:h-auto shrink-0 ${data ? "h-[68dvh]" : "h-[52dvh]"}`}>
           <MapView cabinet={data?.cabinet} elements={elements} cables={data?.cables} basemap={basemap} focus={focus} myPos={myPos}
+            target={live ? nearest?.[0] : null} follow={live}
             selected={selected} onSelect={(s) => { setNearest(null); setSelected(s); }} measure={measure} mapRef={mapRef} />
           {loading && (
             <div className="absolute inset-0 z-[999] bg-white/40 flex items-center justify-center" data-testid="map-loading">
@@ -160,10 +162,10 @@ export default function MapPage() {
                   <Ruler className="w-6 h-6" />
                 </button>
                 <LiveLocationButton
-                  onFirstFix={(pos) => { setMyPos(pos); setSelected(null); setSearchOpen(false); setFocus({ lat: pos.lat, lng: pos.lng, zoom: 16, n: Date.now() }); }}
+                  onFirstFix={(pos) => { setMyPos(pos); setLive(true); setSelected(null); setSearchOpen(false); setFocus({ lat: pos.lat, lng: pos.lng, zoom: 16, n: Date.now() }); }}
                   onMove={setMyPos}
                   onNearest={setNearest}
-                  onStop={() => { setMyPos(null); setNearest(null); }} />
+                  onStop={() => { setMyPos(null); setNearest(null); setLive(false); }} />
               </div>
               <div className="absolute top-[72px] inset-x-3 z-[1001] space-y-2 max-w-xl mx-auto">
                 {!online && (

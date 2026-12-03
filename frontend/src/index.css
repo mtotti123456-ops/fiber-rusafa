@@ -188,6 +188,7 @@
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.3);
   pointer-events: none;
 }
+.walk-arrow { width: 64px; height: 64px; transition: transform 400ms ease; pointer-events: none; filter: drop-shadow(0 0 4px rgba(14, 165, 233, 0.8)); }
 .measure-line { filter: drop-shadow(0 0 3px rgba(255, 210, 31, 0.9)) drop-shadow(0 0 8px rgba(255, 170, 0, 0.6)); }
 .mk-vtx {
   width: 14px;
