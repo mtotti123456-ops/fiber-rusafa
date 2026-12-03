@@ -4,6 +4,7 @@ import { LocateFixed, Loader2, X } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
 import { fmtDistance } from "@/lib/offline";
 import { NavButtons, WazeIcon, MapsIcon, wazeUrl, gmapsUrl } from "@/components/NavButtons";
+import { whenSplashDone } from "@/components/SplashScreen";
 
 const GEO_ERRORS = { 1: "تم رفض صلاحية الموقع، فعّلها من اعدادات المتصفح", 2: "تعذر تحديد الموقع", 3: "انتهت مهلة تحديد الموقع" };
 
@@ -93,13 +94,15 @@ export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop, auto
   };
 
   useEffect(() => {
-    if (!autoStart) return;
-    const perms = navigator.permissions?.query?.({ name: "geolocation" });
-    if (!perms) {
-      start(true);
-      return;
-    }
-    perms.then((s) => (s.state === "denied" ? onDenied?.() : start(true))).catch(() => start(true));
+    if (!autoStart) return undefined;
+    return whenSplashDone(() => {
+      const perms = navigator.permissions?.query?.({ name: "geolocation" });
+      if (!perms) {
+        start(true);
+        return;
+      }
+      perms.then((s) => (s.state === "denied" ? onDenied?.() : start(true))).catch(() => start(true));
+    });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
