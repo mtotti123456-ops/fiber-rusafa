@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LocateFixed, Loader2, X } from "lucide-react";
 import { api, errMsg } from "@/lib/api";
@@ -6,6 +6,76 @@ import { fmtDistance } from "@/lib/offline";
 import { NavButtons } from "@/components/NavButtons";
 
 const GEO_ERRORS = { 1: "تم رفض صلاحية الموقع، فعّلها من اعدادات المتصفح", 2: "تعذر تحديد الموقع", 3: "انتهت مهلة تحديد الموقع" };
+
+const movedM = (a, b) => {
+  const r = Math.PI / 180;
+  const x = (b.lng - a.lng) * r * Math.cos(((a.lat + b.lat) / 2) * r);
+  return Math.hypot(x, (b.lat - a.lat) * r) * 6371000;
+};
+
+export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop }) {
+  const [state, setState] = useState("off");
+  const watchRef = useRef(null);
+  const lastRef = useRef(null);
+
+  const fetchNearest = async (pos) => {
+    lastRef.current = pos;
+    try {
+      const { data } = await api.get("/cabinets/nearest", { params: { lat: pos.lat, lng: pos.lng, limit: 1 } });
+      onNearest(data);
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  };
+
+  const stop = () => {
+    if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
+    watchRef.current = null;
+    lastRef.current = null;
+    setState("off");
+    onStop();
+  };
+
+  const start = () => {
+    if (!navigator.geolocation) return toast.error("المتصفح لا يدعم تحديد الموقع");
+    setState("wait");
+    let first = true;
+    watchRef.current = navigator.geolocation.watchPosition(
+      (p) => {
+        const pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+        if (first) {
+          first = false;
+          setState("on");
+          onFirstFix(pos);
+          fetchNearest(pos);
+          return;
+        }
+        onMove(pos);
+        if (!lastRef.current || movedM(lastRef.current, pos) > 50) fetchNearest(pos);
+      },
+      (err) => {
+        if (err.code === 1 || first) {
+          toast.error(GEO_ERRORS[err.code] || "تعذر تحديد الموقع");
+          stop();
+        }
+      },
+      { enableHighAccuracy: true, timeout: 30000, maximumAge: 5000 },
+    );
+  };
+
+  useEffect(() => () => {
+    if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
+  }, []);
+
+  const on = state === "on";
+  return (
+    <button onClick={state === "off" ? start : stop} data-testid="live-location-btn" aria-pressed={on}
+      className={`h-12 px-4 rounded-full shadow-lg inline-flex items-center gap-2 font-bold text-sm active:scale-95 transition-transform border ${on ? "bg-[#0ea5e9] text-white border-white" : "bg-slate-900 text-white"}`}>
+      {state === "wait" ? <Loader2 className="w-5 h-5 animate-spin" /> : on && <span className="w-2.5 h-2.5 rounded-full bg-white animate-pulse" />}
+      <span>موقعي 📍</span>
+    </button>
+  );
+}
 
 export function LocateButton({ onPosition, variant = "dark", withNearest = true, testid = "locate-me-btn" }) {
   const [busy, setBusy] = useState(false);
@@ -47,7 +117,7 @@ export function NearestCard({ items, onSelect, onClose }) {
   return (
     <div className="glass rounded-2xl border border-slate-200 shadow-xl p-3 space-y-2 rise-in" data-testid="nearest-card">
       <div className="flex items-center">
-        <h3 className="font-bold text-slate-900 text-sm">اقرب الكابينات لموقعك</h3>
+        <h3 className="font-bold text-slate-900 text-sm">{items.length === 1 ? "اقرب كابينة لموقعك" : "اقرب الكابينات لموقعك"}</h3>
         <button onClick={onClose} className="ms-auto w-9 h-9 rounded-full hover:bg-slate-100 inline-flex items-center justify-center" data-testid="nearest-close-btn" aria-label="اغلاق">
           <X className="w-4 h-4" />
         </button>

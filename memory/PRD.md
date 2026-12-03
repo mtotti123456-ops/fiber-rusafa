@@ -67,6 +67,9 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 - Also removed FAT->pole dashed links (green/gray); selection ring now green. Only green cable lines remain on the map. Measure tool line changed to neon gold (#ffd21f, glow) per user.
 - Map markers: pole markers hidden (main + cabinet mini map); FAT = green triangle with T label (no gray inactive); handholes red/white squares with H label. Pole data still in DB/lists/tables.
 
+## Implemented (2026-12-03, live location)
+- "موقعي 📍" pill at top of map (LiveLocationButton in LocateButton.jsx): watchPosition live tracking, blue dot + accuracy circle, centers on user (zoom 16) on first fix, nearest cabinet card with distance (refetched when moved >50 m), tap again to stop. Replaced old bottom locate button on map page (measure overlay keeps its own). Self-tested with simulated GPS on mobile + desktop.
+
 ## Backlog
 - P1: stream large project zips instead of in-memory (500MB zip / 1GB gpkg memory)
 - Not built (mentioned by user, never specified): black/neon theme, QField integration

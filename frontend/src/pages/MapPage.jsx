@@ -9,7 +9,7 @@ import { AdminBanner } from "@/components/AppHeader";
 import { SearchBox } from "@/components/SearchBox";
 import { MapView, TILES } from "@/components/MapView";
 import { ElementsList } from "@/components/ElementsList";
-import { LocateButton, NearestCard } from "@/components/LocateButton";
+import { LiveLocationButton, NearestCard } from "@/components/LocateButton";
 import { MapMenu } from "@/components/MapMenu";
 import { SelectedCard } from "@/components/SelectedCard";
 import { MeasureOverlay } from "@/components/MeasureTool";
@@ -159,6 +159,11 @@ export default function MapPage() {
                 <button onClick={startMeasure} className={`${roundBtn} bg-slate-900 text-white`} data-testid="measure-tool-btn" aria-label="قياس المسافة">
                   <Ruler className="w-6 h-6" />
                 </button>
+                <LiveLocationButton
+                  onFirstFix={(pos) => { setMyPos(pos); setSelected(null); setSearchOpen(false); setFocus({ lat: pos.lat, lng: pos.lng, zoom: 16, n: Date.now() }); }}
+                  onMove={setMyPos}
+                  onNearest={setNearest}
+                  onStop={() => { setMyPos(null); setNearest(null); }} />
               </div>
               <div className="absolute top-[72px] inset-x-3 z-[1001] space-y-2 max-w-xl mx-auto">
                 {!online && (
@@ -172,11 +177,6 @@ export default function MapPage() {
                 )}
               </div>
               <div className="absolute bottom-3 inset-x-3 z-[1001] flex flex-col gap-2 pointer-events-none">
-                {!selected && (
-                  <div className="pointer-events-auto self-end" dir="ltr">
-                    <LocateButton onPosition={onPosition} />
-                  </div>
-                )}
                 {nearest && !selected && (
                   <div className="pointer-events-auto max-w-md"><NearestCard items={nearest} onSelect={selectCab} onClose={() => setNearest(null)} /></div>
                 )}
