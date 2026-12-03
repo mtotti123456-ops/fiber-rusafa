@@ -49,6 +49,12 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 ## Implemented (2026-12-03, iteration 8)
 - Black + neon green (#39ff14) theme: tailwind palette remap (slate inverted, sky/green -> neon, red/amber/indigo/purple/orange tints dark) + overrides in index.css (surfaces, primary buttons neon, secondary black/neon, inputs, leaflet controls/popups), dark toasts, admin banner black/neon. Map tiles kept light street map. Theme check iteration_8 ~92%, its 3 issues fixed after.
 
+## Implemented (2026-12-03, iteration 9)
+- Root cause of empty FBG2059: CAB_RX prefix treated element names (T12-FBG2059, H12-FBG2059) as cabinets -> 67 fake cabinets; gpkg had no pole layer. Fixed: CAB_RX = FBG/FDT+digits only; ZIP-name cabinet forced on every element; poles derived from FAT points when no pole layer (user choice); FDT_Closure -> handholes type Closure (C1..); cabinet slots/ring/install_status from BOQ key/value cells else 'غير محدد', province Rusafa; BOQ also .xls/.csv; cable length from geometry; auto fake cabinets "<X>-<target>" with zero elements removed on re-import
+- Add cabinet (Data tab, cabinets) = one ZIP button dialog, no fields; import redirects to /cabinet/<id>
+- Cabinet page: counts bar, mini map (poles/FAT/holes/cables), BOQ card with counts, poles table
+- Tested iteration_9 100%. Customer's FBG2059 still holds old wrong data until they re-upload the ZIP
+
 ## Backlog
 - P1: stream large project zips instead of in-memory (500MB zip / 1GB gpkg memory)
 - Not built (mentioned by user, never specified): black/neon theme, QField integration

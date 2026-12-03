@@ -822,7 +822,8 @@ async def run_project(job_id: str, file_id, filename: str, ip: str):
                 keep = [d["key"] for d in docs if d["cab_key"] == target]
                 await db[kind].delete_many({"cab_key": target, "key": {"$nin": keep}})
             await refresh_counts([target])
-        await db.cabinets.delete_many({"notes": {"$regex": f"^{AUTO_NOTE}"}, "poles_count": {"$in": [0, None]},
+        await db.cabinets.delete_many({"key": {"$regex": f"^.+-{re.escape(target)}$"} if target else {"$exists": False},
+                                       "notes": {"$regex": f"^{AUTO_NOTE}"}, "poles_count": {"$in": [0, None]},
                                        "fats_count": {"$in": [0, None]}, "handholes_count": {"$in": [0, None]}})
         boq = merge_boq(boq_parts)
         if target:

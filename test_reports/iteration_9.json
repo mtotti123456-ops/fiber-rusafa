@@ -1,0 +1,34 @@
+{
+  "summary": "Verified the fix for 'add cabinet from ZIP' using the TEST FBG9059 real-like fixture (layers FAT/Passive_Cabinet/FDT_Holes/FDT_Closure/FDT_Excavation/Pulling_FOC, no pole layer, no CRS, BOQ). Backend: 9/9 new pytest pass. Import job done with message 'تم اضافة الكابينة FBG9059 بنجاح', 48 poles (made from FATs), 48 FAT, 30 handholes (Closure type present), 9 cables, cable_length_m 829.9. Every element has cab_id and cab_key = FBG9059. No fake T*/H*-FBG9059 cabinets. Cabinet fields come from the BOQ: slots 32, ring R7, install_status Installed, province Rusafa, activation 'غير محدد', coords in Baghdad. Re-import keeps the same counts. Visitor POST /api/project/import returns 401. Frontend: admin > البيانات > الكابينات > اضافة opens add-cabinet-zip-dialog with only the 'ارفع ملف ZIP للمشروع' button and no visible inputs. Upload shows the progress panel and labels, then a success toast, then goes to /cabinet/FBG9059. That page shows counts 48/48/30/830 m, filled cabinet info, a mini map with numbered pole/FAT/handhole markers and green (#16a34a) cable polylines, the BOQ card (2,300 m, 48 poles, 48 FAT, 3 materials) and a 48-row poles table sorted 1..48. The 'استيراد مشروع' tab also goes to /cabinet/FBG9059. Regression checks pass: public search for FBG9059 gives one suggestion and selects only that cabinet; pole edit dialog opens and closes with Escape. Customer data FBG2059 and its fake cabinets were compared by md5 snapshot before and after all imports: unchanged. Cleanup: deleted only FBG9059 (1 cabinet, 48 poles, 48 fats, 30 handholes, 9 cables, 1 project).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "run_project (server.py ~L825)", "issue": "Cleanup deletes every cabinet in the DB with notes '^انشئت تلقائياً' and zero counts, not only cabinets from this import. It is safe today: the 67 customer fake cabinets T*/H*-FBG2059 each have count 1, and the md5 snapshot was unchanged. But if a user deletes elements from one of those cabinets, the next import of any project silently deletes that cabinet."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Add-cabinet ZIP dialog", "issues": ["After the job finishes the page moves on immediately. The final 'تم اضافة الكابينة X بنجاح' message appears only as a toast on the cabinet page, not as the dialog's progress label. This is acceptable."]},
+      {"screen": "Cabinet mini map / public map", "issues": ["Pole triangles and FAT squares are at the same coordinates (poles are made from FATs), so the markers overlap: the pole number sits above the T-label square. Readable, but crowded."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_real_like_zip.py", "/app/test_reports/pytest/pytest_iter9.xml"],
+  "action_items": [
+    "Optional: limit the auto-cabinet cleanup in run_project to cabinets created by the current import, not the whole collection.",
+    "Optional: give the customer a safe way (admin action) to re-import FBG2059 and remove the 67 legacy fake cabinets T*/H*-FBG2059. They still show in the admin cabinets list because they were imported with the old code."
+  ],
+  "critical_code_review_comments": [
+    "CabinetMiniMap: the points array is rebuilt on every render, so the FitAll useEffect calls fitBounds on every re-render and resets any zoom or pan the user did. Wrap points in useMemo.",
+    "server.py is 1111 lines; split the import pipeline (run_project, run_unzip, BOQ helpers) into a module.",
+    "run_project reads the whole ZIP into memory (stream.read()) for files up to 500 MB. Consider using a temp file, as run_unzip does."
+  ],
+  "updated_files": ["/app/backend/tests/test_real_like_zip.py"],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "100%"},
+  "seed_data_creation": "Imported the TEST FBG9059 fixture 4 times (2 via pytest, 2 via UI) and deleted it at the end by cab_key FBG9059 only.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: pytest /app/backend/tests/test_real_like_zip.py -n 0. Afterwards delete FBG9059 by key/cab_key. FBG2059 plus 67 fake cabinets is customer data: read only. Snapshot FBG2059 docs with md5 before and after to confirm nothing changed.",
+  "customer_case": "Customer's real ZIP is not available, so the FBG2059 re-import path could not be reproduced. Only the real-like FBG9059 fixture was used. FBG2059 data was not changed (md5 matched)."
+}
