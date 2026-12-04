@@ -1,0 +1,23 @@
+{
+  "summary": "Frontend only (mobile 390x844). I wrapped navigator.geolocation in add_init_script to log every call. Every requested scenario passed. 1) Fresh session: the splash shows only the logo, with no button at 1.5s and no geolocation call. After about 4s splash-enter-btn appears with the text 'دخول / ابدأ', still with no geolocation call. 2) Granted: tapping the button calls getCurrentPosition first, then watchPosition. The splash closes, live-location-btn aria-pressed=true, the .me-wrap blue dot is visible, follow-toggle-btn aria-pressed=true and the pill shows FBG2059 103 م. After moving the location to 33.5440,44.4050 the pill updated to 331 م and the dot stayed at the map centre (offset 0,0). 3) Reload in the same session with permission granted: no splash, watchPosition starts by itself with no getCurrentPosition prompt, and tracking is on. 4) /?cab=FBG0901 with permission granted: tracking is on, follow is off (aria-pressed=false), and the map stays on the cabinet. 5) Denied: tapping the button made one getCurrentPosition call. The splash closed and location-denied-banner appeared with 'فعل الموقع حتى تشوف أقرب كابينة' and location-enable-btn. live-location-btn is still there (aria-pressed=false) and no toast appeared on the first denial. Tapping enable while still denied shows a toast and the banner stays. After granting permission, tapping enable starts tracking, the banner disappears, the dot shows, follow is on and the pill shows FBG2059. 6) Reload in the same session while denied: no splash, no geolocation call, banner shown. 7) Regression: the cabinet list shows FBG0901 and FBG2059 (2 cabinets), the search toggle and the ruler both work.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Measure tool overlay", "issues": ["The 'Close measure tool' label and 'Length: 0.000 m' are in English inside an Arabic RTL app (likely an existing issue, minor)"]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": ["Optional: translate the English labels in the measure overlay into Arabic"],
+  "critical_code_review_comments": [
+    "SHOWS_SPLASH is read from sessionStorage once, when the module loads. This is correct for normal page loads, but the value goes stale if the module is ever hot-reloaded during development (not a production issue).",
+    "If the splash prompt times out ('unavailable'), start(true) still starts watchPosition, and the denied banner does not show for errors other than denial. This is acceptable."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A", "frontend": "100%"},
+  "seed_data_creation": "none, no data was changed",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Use context.add_init_script to wrap getCurrentPosition/watchPosition and record calls in window.__geoCalls. Run sessionStorage.clear() then reload to see the splash again. Headless Chromium denies location when permissions are cleared. FBG2059 is about 103 m from 33.5410,44.4020."
+}
