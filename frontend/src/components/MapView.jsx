@@ -65,7 +65,7 @@ function Fit({ bounds }) {
   return null;
 }
 
-export default function MapView({ cabinet, elements, selected, onSelect }) {
+export function MapView({ cabinet, elements, selected, onSelect }) {
   const bounds = useMemo(() => {
     const pts = [];
     if (cabinet) pts.push([parseFloat(cabinet.lat), parseFloat(cabinet.lng)]);
@@ -118,3 +118,5 @@ export default function MapView({ cabinet, elements, selected, onSelect }) {
     </MapContainer>
   );
 }
+
+export default MapView;
