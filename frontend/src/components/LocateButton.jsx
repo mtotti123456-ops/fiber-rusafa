@@ -62,20 +62,24 @@ export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop, auto
     onStop();
   };
 
-  const start = (auto = false) => {
+  const start = (auto = false, seed = null) => {
     if (!navigator.geolocation) return auto ? undefined : toast.error("المتصفح لا يدعم تحديد الموقع");
     if (watchRef.current != null) return undefined;
     setState("wait");
     let first = true;
+    const firstFix = (pos) => {
+      first = false;
+      setState("on");
+      onGranted?.();
+      onFirstFix(pos, auto);
+      fetchNearest(pos);
+    };
+    if (seed) firstFix({ ...seed, heading: null });
     watchRef.current = navigator.geolocation.watchPosition(
       (p) => {
         const pos = withHeading(p);
         if (first) {
-          first = false;
-          setState("on");
-          onGranted?.();
-          onFirstFix(pos, auto);
-          fetchNearest(pos);
+          firstFix(pos);
           return;
         }
         onMove(pos);
@@ -96,20 +100,8 @@ export function LiveLocationButton({ onFirstFix, onMove, onNearest, onStop, auto
   useEffect(() => {
     if (!autoStart) return undefined;
     return whenSplashDone((res) => {
-      if (res.status === "granted" || res.status === "unavailable") {
-        start(true);
-        return;
-      }
-      if (res.status !== "nosplash") {
-        onDenied?.();
-        return;
-      }
-      const perms = navigator.permissions?.query?.({ name: "geolocation" });
-      if (!perms) {
-        onDenied?.();
-        return;
-      }
-      perms.then((s) => (s.state === "granted" ? start(true) : onDenied?.())).catch(() => onDenied?.());
+      if (res.status === "granted" || res.status === "unavailable") start(true, res.pos);
+      else onDenied?.();
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

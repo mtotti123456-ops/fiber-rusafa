@@ -2,17 +2,11 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 
 const LOGO = "https://customer-assets-cm19k8pv.emergentagent.net/job_fiber-rusafa--9yct6n4c/artifacts/84fdc0c4e669f802_37621160-6ff1-d2bb-4c6b-f43284bbbdf6.jpeg";
-const KEY = "splash_shown";
 const HOLD_MS = 4000;
 const FADE_MS = 700;
 const DONE_EVENT = "splash-done";
-const SHOWS_SPLASH = !sessionStorage.getItem(KEY);
 
 export function whenSplashDone(cb) {
-  if (!SHOWS_SPLASH) {
-    cb({ status: "nosplash" });
-    return () => {};
-  }
   if (window.__splashResult) {
     cb(window.__splashResult);
     return () => {};
@@ -37,16 +31,11 @@ const askLocation = () => new Promise((resolve) => {
 });
 
 export function SplashScreen() {
-  const [phase, setPhase] = useState(SHOWS_SPLASH ? "show" : "gone");
-  const show = phase === "show";
+  const [phase, setPhase] = useState("show");
   useEffect(() => {
-    if (!show) {
-      return undefined;
-    }
-    sessionStorage.setItem(KEY, "1");
     const t = setTimeout(() => setPhase("ready"), HOLD_MS);
     return () => clearTimeout(t);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   const enter = async () => {
     setPhase("asking");
