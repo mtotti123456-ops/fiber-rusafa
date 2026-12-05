@@ -3,7 +3,7 @@ import { Upload, Database, Download, AlertTriangle, Archive, ScrollText, KeyRoun
 import { api } from "@/lib/api";
 import { LAYERS } from "@/lib/layers";
 import { AppHeader } from "@/components/AppHeader";
-import { ProjectImport } from "@/components/admin/ProjectImport";
+import { ProjectImportTab } from "@/components/admin/CsvImport";
 import { DataTab } from "@/components/admin/DataTab";
 import { ExportTab } from "@/components/admin/ExportTab";
 import { OrphansTab } from "@/components/admin/OrphansTab";
@@ -12,7 +12,7 @@ import { LogsTab } from "@/components/admin/LogsTab";
 import { PinTab } from "@/components/admin/PinTab";
 
 const TABS = [
-  { id: "import", label: "استيراد مشروع", icon: Upload, el: ProjectImport },
+  { id: "import", label: "استيراد مشروع", icon: Upload, el: ProjectImportTab },
   { id: "data", label: "البيانات", icon: Database, el: DataTab },
   { id: "export", label: "تصدير", icon: Download, el: ExportTab },
   { id: "orphans", label: "العناصر اليتيمة", icon: AlertTriangle, el: OrphansTab },

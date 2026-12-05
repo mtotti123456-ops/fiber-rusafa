@@ -858,6 +858,125 @@ async def project_import(request: Request, file: UploadFile = File(...)):
     return {"job_id": job_id}
 
 
+# ---------- CSV project import (Foc.csv / fats.csv) ----------
+CSV_MAX = 50 * 1024 * 1024
+CSV_CAB_COLS = ["cab_id", "cabinet_id", "cabinet", "cab", "fdt", "fdt_id", "fbg", "cab_name"]
+CSV_ID_COLS = {"fats": ["fat_id", "id", "fid", "name", "label", "fat_name"], "handholes": ["hole_id", "id", "fid", "name", "label", "hole_name"]}
+CSV_NO_COLS = {"fats": ["fat_no", "no", "number", "name", "label"], "handholes": ["hole_no", "no", "number", "name", "label"]}
+
+
+def csv_kind(filename: str):
+    n = (filename or "").lower()
+    if not n.endswith(".csv"):
+        return None
+    if "foc" in n:
+        return "handholes"
+    if "fat" in n:
+        return "fats"
+    if "hole" in n or "hh" in n:
+        return "handholes"
+    return None
+
+
+def csv_parse(data: bytes) -> list[dict]:
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("cp1256")
+    df = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False, sep=None, engine="python")
+    return [normalize_columns(r) for r in df.to_dict("records")]
+
+
+def _first(row: dict, cols: list[str]) -> str:
+    for c in cols:
+        v = str(row.get(c) or "").strip()
+        if v and v.lower() != "nan":
+            return v
+    return ""
+
+
+def csv_rows(kind: str, rows: list[dict], file_cab: str) -> list[dict]:
+    out = []
+    for r in rows:
+        cab = _first(r, CSV_CAB_COLS) or file_cab
+        m = gpkg.CAB_RX.search(cab)
+        cab = re.sub(r"[\s\-]+", "", m.group(0)).upper() if m else cab
+        id_col = LAYERS[kind]["id"]
+        no_col = "fat_no" if kind == "fats" else "hole_no"
+        ident = _first(r, CSV_ID_COLS[kind])
+        if not ident and cab and r.get("lat") not in (None, "") and r.get("lng") not in (None, ""):
+            ident = f"{cab}-{'F' if kind == 'fats' else 'H'}-{r['lat']}-{r['lng']}"
+        row = {**r, "cab_id": cab, id_col: ident, no_col: _first(r, CSV_NO_COLS[kind])}
+        if kind == "handholes" and not str(r.get("type") or "").strip():
+            row["type"] = "Foc"
+        out.append(row)
+    return out
+
+
+async def run_csv(job_id: str, files: list[tuple[str, str, bytes]], ip: str):
+    try:
+        report, prepared, warnings = [], {}, []
+        for name, kind, data in files:
+            await set_job(job_id, phase="reading", message=f"قراءة {name}")
+            raw = await asyncio.to_thread(csv_parse, data)
+            m = gpkg.CAB_RX.search(name)
+            rows = csv_rows(kind, raw, re.sub(r"[\s\-]+", "", m.group(0)).upper() if m else "")
+            if rows and not any(k in raw[0] for k in ("lat", "lng")):
+                warnings.append(f"{name}: لا توجد اعمدة lat و lng")
+            valid, st, samples = await asyncio.to_thread(clean_rows, kind, rows)
+            no_cab = [d for d in valid if not d["cab_key"]]
+            valid = [d for d in valid if d["cab_key"]]
+            if no_cab:
+                warnings.append(f"{name}: {len(no_cab)} سطر بدون cab_id تم تجاهله")
+            report.append({"file": name, "kind": kind, "rows": len(raw), "kept": len(valid), "no_cab": len(no_cab), **st, "samples": samples[:10]})
+            prepared.setdefault(kind, []).extend(valid)
+        total = sum(len(v) for v in prepared.values())
+        await set_job(job_id, phase="writing", total=total, message="")
+        added = updated = done = 0
+        for kind, docs in prepared.items():
+            for i in range(0, len(docs), BATCH):
+                ts = now().isoformat()
+                ops = [UpdateOne({"key": d["key"]}, {"$set": {**d, "updated_at": ts}, "$setOnInsert": {"created_at": ts}}, upsert=True) for d in docs[i:i + BATCH]]
+                res = await db[kind].bulk_write(ops, ordered=False)
+                added += res.upserted_count
+                updated += res.matched_count
+                done += len(ops)
+                await set_job(job_id, processed=done, added=added, updated=updated)
+        created = await auto_create_cabinets(prepared)
+        cab_keys = sorted({d["cab_key"] for docs in prepared.values() for d in docs})
+        await refresh_counts(cab_keys or None)
+        cabs = await db.cabinets.find({"key": {"$in": cab_keys}}, {"_id": 0, "cab_id": 1, "key": 1}).to_list(None)
+        cab_ids = sorted(c["cab_id"] for c in cabs)
+        msg = f"تم استيراد {total} عنصر (اضيف {added}، تحدث {updated}) في {len(cab_ids)} كابينة" + (f"، كابينات جديدة {created}" if created else "")
+        rejected = sum(r["invalid_coords"] + r["errors"] + r["no_cab"] for r in report)
+        if rejected:
+            msg += f"، سطور مرفوضة {rejected}"
+        await set_job(job_id, status="done", phase="done", message=msg, warnings=warnings, csv_report=report,
+                      cabinets=cab_ids[:500], cabinet=cab_ids[0] if len(cab_ids) == 1 else None)
+        await add_log("import", "csv", "", f"{', '.join(n for n, _, _ in files)}: اضيف {added}، تحدث {updated}، كابينات {len(cab_ids)}", ip)
+    except Exception as exc:
+        logger.exception("csv import failed")
+        await set_job(job_id, status="failed", phase="failed", message=str(exc))
+
+
+@api.post("/project/import-csv")
+async def project_import_csv(request: Request, files: list[UploadFile] = File(...)):
+    picked = []
+    for f in files:
+        kind = csv_kind(f.filename)
+        if not kind:
+            raise HTTPException(400, f"الملف {f.filename} غير معروف: اسم الملف لازم يحتوي Foc (للحفر) او fats (للـ FAT) وبصيغة .csv")
+        if upload_size(f) > CSV_MAX:
+            raise HTTPException(413, f"حجم الملف {f.filename} اكبر من 50 م.ب")
+        picked.append((f.filename, kind, await f.read()))
+    if not picked:
+        raise HTTPException(400, "اختر ملف CSV")
+    job_id = await new_job("csv", "", ", ".join(n for n, _, _ in picked))
+    spawn(run_csv(job_id, picked, client_ip(request)))
+    return {"job_id": job_id}
+
+
+
 @api.post("/gpkg/upload")
 async def gpkg_upload(file: UploadFile = File(...)):
     fname = (file.filename or "").lower()

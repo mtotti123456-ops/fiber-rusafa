@@ -1,0 +1,34 @@
+{
+  "summary": "Tested the new CSV project import and checked that the ZIP import still works (backend + frontend, desktop 1920x1080 and mobile 390x844). Backend: new suite test_csv_import.py passes 12/12. It covers: 401 without the admin cookie; 400 for other.csv and for a non-.csv file; 422 when no files are sent; the 2-file import FBG7777_Foc.csv + fats.csv (job kind csv, status done, cabinet FBG7777, report gives handholes 3/3 kept and fats 2 of 3 kept with 1 out-of-range coordinate rejected); after import, /full shows 3 handholes (type Foc, ids H1-H3, H3 got its cabinet from the filename) and 2 FATs; the new cabinet sits at the centroid of its elements; re-importing updates instead of duplicating; column aliases y/x + fdt (with 'FBG-7778' normalised), Latitude/Longitude + cabinet_id, and Name used as the id; rows with no cabinet are dropped with a warning; ZIP regression (POST /api/project/import builds FBG7059 with 12 poles, 2 FATs and BOQ; a .csv sent to the ZIP endpoint returns 400). Frontend: the import tab shows 'استيراد ZIP' and 'استيراد CSV' side by side on desktop and stacked on mobile. ZIP input accept=.zip,.gpkg. CSV input accept=.csv with multiple. other.csv shows an Arabic error toast. Importing the 2 sample files navigates to /?cab=FBG7777, and the map shows 2 FAT triangles (.mk-fat), 3 handhole squares (.mk-hole) and the side panel counts 0/2/3. A CSV with 2 cabinets shows csv-progress at 100%, csv-report with counts, and links csv-cab-link-FBG7778/FBG7779; clicking one goes to /?cab=FBG7779. ZIP upload through the UI still redirects to /cabinet/FBG7059. No page errors. ZIP code is unchanged in git (ProjectImport.jsx only gets the label prop passed in; the backend change is purely additive).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/project/import-csv", "issue": "The file type is guessed only from substrings of the filename. 'hh' or 'hole' anywhere in the name wins over 'fat', so a file like 'fats_hh.csv' is treated as handholes. Low risk."},
+      {"endpoint": "/api/project/import-csv", "issue": "Semicolon-delimited CSVs (common from Excel in some locales) are not detected. pd.read_csv uses ',' only, so every row ends up with no lat/lng (only a warning is shown). Consider sep=None, engine='python'."},
+      {"endpoint": "cleanup", "issue": "There is no admin API to delete cables or projects (BOQ) for a cabinet. Deleting a cabinet through /api/layers/cabinets/{key} leaves its elements, cables and project doc behind as orphans. Test cleanup had to remove the cables/projects for FBG7059 directly in Mongo, by exact cab_key."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin import tab", "issues": ["When a single cabinet is imported the page navigates away at once, so the per-file csv-report (rejected-coordinate counts) is never seen. Only the toast is shown, and it does not mention rejected rows. Consider adding the rejected count to the toast."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_csv_import.py", "/app/test_reports/pytest/pytest_csv.xml"],
+  "action_items": [
+    "Optional: auto-detect the CSV delimiter (sep=None) to support ';' files",
+    "Optional: include rejected/invalid row counts in the success toast when navigating away",
+    "Optional: make deleting a cabinet also remove (or offer to remove) its cables and project doc"
+  ],
+  "critical_code_review_comments": [
+    "csv_kind relies on filename substrings ('hh' can match unintended names); maybe let the user choose the type, or detect it from the columns",
+    "The whole file is read into memory (up to 50MB per file, several files allowed); acceptable for this app"
+  ],
+  "updated_files": ["/app/backend/tests/test_csv_import.py"],
+  "success_rate": {"backend": "100% (12/12)", "frontend": "100%"},
+  "seed_data_creation": "Created TEST cabinets FBG7777, FBG7778, FBG7779 and FBG7059 (with elements, a cable and a project). All were deleted afterwards (by key via the admin APIs, and cables/projects by exact cab_key). DB is back to its pre-test state: 0 cabinets and 0 elements. Job and audit-log entries remain.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "IMPORTANT: when testing started the DB already had 0 cabinets. Audit logs show the 5 sample cabinets FBG1900-1904 and their elements were deleted one by one from the UI by the user (IP 212.95.128.94) at 01:22 UTC. That was not done by the testing agent. test_import_smoke.py will now fail on its sample assertions for that reason. Run test_csv_import.py with -n 0; it cleans up after itself. Admin PIN 11223344."
+}

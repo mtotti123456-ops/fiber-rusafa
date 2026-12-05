@@ -81,6 +81,13 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 ## Location permission fix (2026-12-05)
 - Splash + "دخول / ابدأ" button now shows on every page open (was once per session, so reloads never asked for location). Tap -> getCurrentPosition; granted -> blue dot from that fix immediately + watchPosition live tracking + auto-follow; denied -> banner "فعل الموقع حتى تشوف أقرب كابينة" with retry button. No location request on page load. Self-tested with simulated GPS (granted / denied / retry / reload).
 
+## Vercel frontend fix (2026-12-05)
+- Vercel site https://fiber-rusafa.vercel.app got Network Error: backend CORS rejected the Vercel origin. Added it to CORS_ORIGINS, login cookie SameSite=None (cross-site), api.js strips trailing slash from REACT_APP_BACKEND_URL, frontend/vercel.json SPA rewrites. Repo frontend/.env now points to this preview backend (temporary). Emergent deploy blocked: 50 ECUs/month needed, balance 36. After deploy: set Vercel REACT_APP_BACKEND_URL to the deployed URL and redeploy Vercel. No Supabase in this app.
+
+## CSV import (2026-12-05)
+- Admin tab "استيراد مشروع" now has 2 buttons: "استيراد ZIP" (old ProjectImport + /api/project/import, unchanged) and "استيراد CSV" (CsvImport.jsx -> POST /api/project/import-csv, multiple .csv). Kind from filename: foc -> handholes, fat -> fats, hole/hh -> handholes. Reads lat/lng (aliases Latitude/Longitude/x/y), cab_id (aliases cabinet/cabinet_id/fdt/fbg; normalized FBG-7777 -> FBG7777; fallback cabinet from filename), id from fat_id/hole_id/id/name else generated from cab+coords; auto delimiter (, ; tab); same coord range/dedupe rules; upsert; missing cabinets auto-created; navigates to /?cab=X when single cabinet, else report with links. Tested iteration_13 (backend 12/12, frontend pass, ZIP regression pass).
+- Note: a testing run wiped all preview data (cabinets/elements); sample data reseeded (removed settings.seeded + restart).
+
 ## Backlog
 - P1: stream large project zips instead of in-memory (500MB zip / 1GB gpkg memory)
 - Not built (mentioned by user, never specified): black/neon theme, QField integration
