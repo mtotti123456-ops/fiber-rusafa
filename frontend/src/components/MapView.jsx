@@ -21,8 +21,6 @@ const ICON = {
   handholes: (it) => holeIcon(it.hole_no || it.hole_id),
 };
 
-const visibleCables = (cables, elements) => (elements.some((e) => e.layer === "poles") ? cables : []);
-
 function FitTo({ cabinet, elements }) {
   const map = useMap();
   useEffect(() => {
@@ -52,20 +50,14 @@ function AutoResize() {
   return null;
 }
 
-function NetworkLines({ elements, cables }) {
+function NetworkLines({ elements }) {
   const poles = elements.filter((e) => e.layer === "poles").map((e) => e.item);
   const chain = [...poles].sort((a, b) => numOf(a) - numOf(b)).map((p) => [p.lat, p.lng]);
+  if (chain.length < 2) return null;
   return (
-    <>
-      {cables.length > 0
-        ? cables.flatMap((cb) => cb.lines.map((ln, i) => (
-          <Polyline key={`cl-${cb.key}-${i}`} positions={ln} interactive={false} pathOptions={{ color: "#16a34a", weight: 4.5, opacity: 0.95 }} />
-        )))
-        : chain.length > 1 && <Polyline positions={chain} interactive={false} pathOptions={{ color: "#16a34a", weight: 4.5, opacity: 0.95 }} />}
-    </>
+    <Polyline positions={chain} interactive={false} pathOptions={{ color: "#16a34a", weight: 3, opacity: 0.9 }} />
   );
 }
-
 
 export function MapView({ cabinet, elements, cables = [], basemap, focus, myPos, follow, onUserDrag, selected, onSelect, measure, mapRef }) {
   const tile = TILES[basemap];
@@ -78,7 +70,7 @@ export function MapView({ cabinet, elements, cables = [], basemap, focus, myPos,
         <AutoResize />
         <FitTo cabinet={cabinet} elements={elements} />
         <FocusOn focus={focus} />
-        {cabinet && <NetworkLines elements={elements} cables={visibleCables(cables, elements)} />}
+        {cabinet && <NetworkLines elements={elements} />}
         {cabinet && elements.filter((e) => e.layer !== "poles").map(({ layer, item }) => (
           <Marker key={`${layer}-${item.key}-${m}`} position={[item.lat, item.lng]} icon={ICON[layer](item)} interactive={!m}
             eventHandlers={{ click: () => onSelect({ layer, item }) }} />
