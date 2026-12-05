@@ -1,90 +1,120 @@
-import { useEffect } from "react";
-import { MapContainer, TileLayer, Marker, Polyline, CircleMarker, ScaleControl, useMap } from "react-leaflet";
-import { LiveMe } from "@/components/LiveMe";
-import { cabinetIcon, fatIcon, holeIcon } from "@/lib/markers";
-import { isActive } from "@/lib/layers";
-import { MeasureLayer } from "@/components/MeasureTool";
+import { useMemo } from "react";
+import L from "leaflet";
+import { MapContainer, TileLayer, Marker, Polyline, useMap } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
 
-const CENTER = [33.335, 44.43];
-export const TILES = {
-  street: { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attr: "&copy; OpenStreetMap", maxNative: 19 },
-  satellite: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", attr: "Tiles &copy; Esri", maxNative: 19 },
-};
-
-const numOf = (p) => {
-  const m = String(p.pole_no || p.pole_id).match(/\d+/g);
-  return m ? parseInt(m[m.length - 1], 10) : Number.MAX_SAFE_INTEGER;
-};
-
-const ICON = {
-  fats: (it) => fatIcon(it.fat_no || it.fat_id, isActive(it.status)),
-  handholes: (it) => holeIcon(it.hole_no || it.hole_id),
-};
-
-function FitTo({ cabinet, elements }) {
-  const map = useMap();
-  useEffect(() => {
-    if (!cabinet) return;
-    const pts = [[cabinet.lat, cabinet.lng], ...elements.map((e) => [e.item.lat, e.item.lng])];
-    if (pts.length > 1) map.flyToBounds(pts, { paddingTopLeft: [70, 90], paddingBottomRight: [70, 60], maxZoom: 18, duration: 0.8 });
-    else map.flyTo(pts[0], 17, { duration: 0.8 });
-  }, [cabinet?.key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return null;
-}
-
-function FocusOn({ focus }) {
-  const map = useMap();
-  useEffect(() => {
-    if (focus) map.flyTo([focus.lat, focus.lng], focus.zoom || 18, { duration: 0.6 });
-  }, [focus, map]);
-  return null;
-}
-
-function AutoResize() {
-  const map = useMap();
-  useEffect(() => {
-    const ro = new ResizeObserver(() => map.invalidateSize());
-    ro.observe(map.getContainer());
-    return () => ro.disconnect();
-  }, [map]);
-  return null;
+function numOf(p) {
+  if (p.pole_no !== null && p.pole_no !== undefined && p.pole_no !== "") {
+    return parseInt(p.pole_no, 10);
+  }
+  if (p.fat_no !== null && p.fat_no !== undefined && p.fat_no !== "") {
+    const m = String(p.fat_no).match(/\d+/g);
+    if (m) return parseInt(m[0], 10);
+  }
+  if (p.pole_id !== null && p.pole_id !== undefined && p.pole_id !== "") {
+    const m = String(p.pole_id).match(/\d+/g);
+    if (m) return parseInt(m[0], 10);
+  }
+  return 9999;
 }
 
 function NetworkLines({ elements }) {
-  const poles = elements.filter((e) => e.layer === "poles").map((e) => e.item);
-  const chain = [...poles].sort((a, b) => numOf(a) - numOf(b)).map((p) => [p.lat, p.lng]);
+  const fats = elements
+    .filter((e) => e.layer !== "handholes" && e.layer !== "poles" && e.layer !== "holes")
+    .map((e) => e.item)
+    .filter((p) => p && p.lat && p.lng);
+
+  const chain = [...fats]
+    .sort((a, b) => numOf(a) - numOf(b))
+    .map((p) => [parseFloat(p.lat), parseFloat(p.lng)]);
+
   if (chain.length < 2) return null;
+
   return (
-    <Polyline positions={chain} interactive={false} pathOptions={{ color: "#16a34a", weight: 3, opacity: 0.9 }} />
+    <Polyline
+      positions={chain}
+      interactive={false}
+      pathOptions={{ color: "#16a34a", weight: 4, opacity: 1 }}
+    />
   );
 }
 
-export function MapView({ cabinet, elements, cables = [], basemap, focus, myPos, follow, onUserDrag, selected, onSelect, measure, mapRef }) {
-  const tile = TILES[basemap];
-  const m = measure.active;
+const ICON = {
+  cabinets: (n) =>
+    L.divIcon({
+      className: "",
+      html: `<div style="background:#dc2626;color:#fff;font-weight:700;font-size:11px;padding:2px 6px;border-radius:999px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.4)">${n}</div>`,
+    }),
+  fats: (n) =>
+    L.divIcon({
+      className: "",
+      html: `<div style="background:#2563eb;color:#fff;font-weight:700;font-size:11px;padding:2px 6px;border-radius:999px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.4)">FAT${n}</div>`,
+    }),
+  handholes: (n) =>
+    L.divIcon({
+      className: "",
+      html: `<div style="background:#f59e0b;color:#fff;font-weight:700;font-size:11px;padding:2px 6px;border-radius:999px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.4)">${n}</div>`,
+    }),
+};
+
+function Fit({ bounds }) {
+  const map = useMap();
+  useMemo(() => {
+    if (bounds) map.fitBounds(bounds, { padding: [40, 40] });
+  }, [bounds, map]);
+  return null;
+}
+
+export default function MapView({ cabinet, elements, selected, onSelect }) {
+  const bounds = useMemo(() => {
+    const pts = [];
+    if (cabinet) pts.push([parseFloat(cabinet.lat), parseFloat(cabinet.lng)]);
+    elements.forEach((e) => {
+      if (e.item && e.item.lat && e.item.lng) {
+        pts.push([parseFloat(e.item.lat), parseFloat(e.item.lng)]);
+      }
+    });
+    return pts.length ? pts : null;
+  }, [cabinet, elements]);
+
+  const center = cabinet
+    ? [parseFloat(cabinet.lat), parseFloat(cabinet.lng)]
+    : [33.3152, 44.3661];
+
   return (
-    <div dir="ltr" className="absolute inset-0" data-testid="map-view">
-      <MapContainer ref={mapRef} center={CENTER} zoom={12} maxZoom={20} zoomControl={false} className="w-full h-full">
-        <TileLayer key={basemap} url={tile.url} attribution={tile.attr} maxNativeZoom={tile.maxNative} maxZoom={20} />
-        <ScaleControl position="bottomright" imperial={false} />
-        <AutoResize />
-        <FitTo cabinet={cabinet} elements={elements} />
-        <FocusOn focus={focus} />
-        {cabinet && <NetworkLines elements={elements} />}
-        {cabinet && elements.filter((e) => e.layer !== "poles").map(({ layer, item }) => (
-          <Marker key={`${layer}-${item.key}-${m}`} position={[item.lat, item.lng]} icon={ICON[layer](item)} interactive={!m}
-            eventHandlers={{ click: () => onSelect({ layer, item }) }} />
-        ))}
-        {cabinet && (
-          <Marker key={`cab-${m}`} position={[cabinet.lat, cabinet.lng]} icon={cabinetIcon(cabinet.cab_id)} zIndexOffset={1000} interactive={!m}
-            eventHandlers={{ click: () => onSelect({ layer: "cabinets", item: cabinet }) }} />
-        )}
-        {selected && !m && (
-          <CircleMarker center={[selected.item.lat, selected.item.lng]} radius={17} interactive={false} pathOptions={{ color: "#16a34a", weight: 3, fill: false }} />
-        )}
-        {myPos && <LiveMe pos={myPos} follow={follow} onUserDrag={onUserDrag} />}
-        {m && <MeasureLayer measure={measure} />}
-      </MapContainer>
-    </div>
+    <MapContainer center={center} zoom={15} style={{ height: "100%", width: "100%" }}>
+      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+      <Fit bounds={bounds} />
+
+      {cabinet && <NetworkLines elements={elements} />}
+
+      {cabinet && (
+        <Marker
+          position={[parseFloat(cabinet.lat), parseFloat(cabinet.lng)]}
+          icon={ICON.cabinets(cabinet.code)}
+          eventHandlers={{ click: () => onSelect && onSelect({ layer: "cabinets", item: cabinet }) }}
+        />
+      )}
+
+      {elements
+        .filter((e) => e.layer !== "poles")
+        .map((e, i) => {
+          const item = e.item;
+          if (!item || !item.lat || !item.lng) return null;
+          const label =
+            e.layer === "fats"
+              ? numOf(item)
+              : item.code || item.fat_no || item.name || i + 1;
+          const iconFn = ICON[e.layer] || ICON.fats;
+          return (
+            <Marker
+              key={`${e.layer}-${i}`}
+              position={[parseFloat(item.lat), parseFloat(item.lng)]}
+              icon={iconFn(label)}
+              eventHandlers={{ click: () => onSelect && onSelect(e) }}
+            />
+          );
+        })}
+    </MapContainer>
   );
 }
