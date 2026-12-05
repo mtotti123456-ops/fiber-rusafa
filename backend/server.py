@@ -128,7 +128,7 @@ async def seed_admin():
 def issue_cookie(response: Response, pv: int):
     exp = now() + timedelta(hours=SESSION_HOURS)
     token = jwt.encode({"sub": "admin", "pv": pv, "exp": exp}, JWT_SECRET, algorithm="HS256")
-    response.set_cookie(COOKIE, token, httponly=True, secure=True, samesite="lax", max_age=SESSION_HOURS * 3600, path="/")
+    response.set_cookie(COOKIE, token, httponly=True, secure=True, samesite="none", max_age=SESSION_HOURS * 3600, path="/")
 
 
 async def require_auth(request: Request):
@@ -195,7 +195,7 @@ async def me(_=Depends(require_auth)):
 async def logout(request: Request, response: Response):
     if request.cookies.get(COOKIE):
         await add_log("logout", details="تسجيل خروج", ip=client_ip(request))
-    response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="none")
     return {"ok": True}
 
 
