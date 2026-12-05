@@ -75,6 +75,9 @@ Full Arabic RTL mobile web app to manage fiber Passive Cabinets in Rusafa/Baghda
 - Auto location on open: LiveLocationButton autoStart (Permissions API check; denied -> LocationDeniedBanner "فعل الموقع حتى تشوف أقرب كابينة عليك" + "فعل الموقع" button via startSignal). Auto-follow on open unless URL has ?cab= (then tracking without follow). Self-tested granted/denied/enable flows.
 - Auto location request waits for splash end (whenSplashDone in SplashScreen.jsx: splash-done event / immediate when splash not shown this session).
 
+## Imported (2026-12-05)
+- Imported from private GitHub repo mtotti123456-ops/fiber-rusafa into this preview; frontend/.env URL kept for this preview, CORS_ORIGINS updated; Python geo deps installed. Smoke test iteration_12: backend 23/23, frontend all flows pass. Preview DB has 5 sample cabinets (real FBG2059 data from old preview not carried over).
+
 ## Backlog
 - P1: stream large project zips instead of in-memory (500MB zip / 1GB gpkg memory)
 - Not built (mentioned by user, never specified): black/neon theme, QField integration

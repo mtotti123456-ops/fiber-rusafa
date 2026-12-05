@@ -1,0 +1,22 @@
+{
+  "summary": "Post-import smoke test of fiber-rusafa (backend + frontend, mobile 390x844 and desktop 1920x1080). Backend: new non-destructive suite test_import_smoke.py, 23/23 passed. It covers public list, search, nearest (including 422 validation), cabinet full and 404; wrong PIN returns 401 with remaining attempts; the 11 management endpoints return 401 without a cookie; admin stats, layers, orphans, logs, backup and export work after login; logout ends the session. Frontend: the splash shows and the enter button appears. The map list shows all 5 cabinets FBG1900-FBG1904. Searching '1902' gives a suggestion, and selecting it sets ?cab=FBG1902 and shows the summary bar and 9 element rows (3 poles, 4 FAT, 2 handholes). A search with no match shows the empty state, and clicking a list item selects that cabinet. /cabinet/FBG1900 shows counts, the mini map with tiles, Waze and Google Maps links with correct coordinates, and 3 pole rows. An unknown cabinet shows an error. Anonymous /admin redirects to /login. A wrong PIN shows an error, and the correct PIN typed on the keypad opens /admin with stats 5/15/20/10/0. All 7 admin tabs load. Logout returns to /login and /admin stays locked. No page errors. No data was changed: PIN not changed, no restore/delete/import run.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [{"screen": "Desktop map at high zoom", "issues": ["Basemap tiles looked blurry/faded in the screenshot right after load (likely tiles still loading at zoom ~17). Cosmetic, not blocking."]}]
+  },
+  "test_report_links": ["/app/backend/tests/test_import_smoke.py", "/app/test_reports/pytest/pytest_import_smoke.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Existing legacy tests test_fiber_api.py (backup/restore roundtrip, change-pin roundtrip) and the import tests change preview data and the PIN. Do not run them on data that must be kept; use test_import_smoke.py for safe regression.",
+    "server.py is 1112 lines; consider splitting it into routers (auth, public, admin, import).",
+    "pytest.ini forces xdist (-n); running with -p no:xdist fails because of the ini args."
+  ],
+  "updated_files": ["/app/backend/tests/test_import_smoke.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "None. Only side effects: login/logout/backup log entries plus 2 failed-login records (wrong-PIN tests); the per-IP counter was reset by a successful login.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Admin PIN 11223344. Skip the splash with sessionStorage.setItem('splash_shown','1') then reload. Preview data: 5 cabinets FBG1900-1904, each with 3 poles, 4 FATs and 2 handholes; no cables. Run only test_import_smoke.py for safe regression."
+}
